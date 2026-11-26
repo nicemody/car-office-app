@@ -162,11 +162,8 @@ const AUTH={s:null,
  put(s){this.s=s;if(s)localStorage.setItem('cro_session',JSON.stringify(s));else localStorage.removeItem('cro_session')},
  email(u){u=u.trim().toLowerCase();const l=/^[a-z0-9._-]{2,40}$/.test(u)?u:'x'+[...new TextEncoder().encode(u)].map(b=>b.toString(16).padStart(2,'0')).join('');return l+'@carrental-office.app'},
  async call(path,opt={},tok){const h={apikey:SB_KEY,'Content-Type':'application/json',...(opt.headers||{})};h.Authorization='Bearer '+(tok||SB_KEY);const r=await fetch(SB_URL+path,{...opt,headers:h});let j=null;try{j=await r.json()}catch(e){}return {ok:r.ok,status:r.status,j}},
- take(j){if(!j||!j.access_token)return false;this.put({access:j.access_token,refresh:j.refresh_token,uid:j.user.id,name:(j.user.user_metadata&&j.user.user_metadata.username)||'',exp:Date.now()+(j.expires_in-60)*1000});return true},
+ take(j){if(!j||!j.access_token)return false;this.put({access:j.access_token,refresh:j.refresh_token,uid:j.user.id,email:j.user.email||'',name:(j.user.user_metadata&&j.user.user_metadata.username)||'',exp:Date.now()+(j.expires_in-60)*1000});return true},
  async login(u,p){const r=await this.call('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email:this.email(u),password:p})});if(r.ok&&this.take(r.j))return null;return 'اسم المستخدم أو كلمة المرور غير صحيحة'},
- async register(u,p){const r=await this.call('/auth/v1/signup',{method:'POST',body:JSON.stringify({email:this.email(u),password:p,data:{username:u.trim()}})});
-  if(!r.ok){const m=(r.j&&(r.j.msg||r.j.error_description||r.j.message))||'';if(/already|registered/i.test(m))return 'اسم المستخدم مستخدم بالفعل، اختر اسمًا آخر';if(/password/i.test(m))return 'كلمة المرور ضعيفة، استخدم 6 أحرف على الأقل';return 'تعذر إنشاء الحساب: '+m}
-  if(this.take(r.j))return null;return this.login(u,p)},
  async token(){const s=this.s;if(!s)throw new Error('no session');if(Date.now()<s.exp)return s.access;const r=await this.call('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:s.refresh})});if(r.ok&&this.take(r.j))return this.s.access;this.put(null);location.reload();throw new Error('session expired')},
  logout(){this.put(null);location.reload()}};
 const IDB={
@@ -643,30 +640,42 @@ const VIEWS={dash:vDash,clients:vClients,cars:vCars,contracts:vContracts,maint:v
 
 function showGate(){
   return new Promise(res=>{
-    const g=document.createElement('div');g.id='authGate';let mode='login';
-    g.innerHTML=`<div class="box"><h2>برنامج إدارة مكتب تأجير السيارات</h2><p class="sub">سجّل الدخول للوصول إلى بياناتك</p>
-    <div class="tabs"><button type="button" data-m="login" class="on">تسجيل الدخول</button><button type="button" data-m="reg">حساب جديد</button></div>
-    <form><label>اسم المستخدم</label><input id="aU" autocomplete="username" autocapitalize="none" required>
+    const g=document.createElement('div');g.id='authGate';
+    g.innerHTML=`<div class="box"><h2>برنامج إدارة مكتب تأجير السيارات</h2><p class="sub">سجّل الدخول للوصول إلى بياناتك. الحسابات يُنشئها المدير فقط.</p>
+        <form><label>اسم المستخدم</label><input id="aU" autocomplete="username" autocapitalize="none" required>
     <label>كلمة المرور</label><input id="aP" type="password" autocomplete="current-password" minlength="6" required>
-    <div id="aC" style="display:none"><label>تأكيد كلمة المرور</label><input id="aP2" type="password" autocomplete="new-password"></div>
     <div class="err" id="aE"></div><button class="go" id="aB">دخول</button></form></div>`;
     document.body.appendChild(g);
     const q=s=>g.querySelector(s);
-    g.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{mode=b.dataset.m;g.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));q('#aC').style.display=mode==='reg'?'block':'none';q('#aB').textContent=mode==='reg'?'إنشاء الحساب':'دخول';q('#aE').textContent='';q('#aP').autocomplete=mode==='reg'?'new-password':'current-password'});
     q('form').onsubmit=async e=>{e.preventDefault();const u=q('#aU').value.trim(),p=q('#aP').value,E=q('#aE');E.textContent='';
       if(u.length<2){E.textContent='اسم المستخدم قصير جدًا';return}
       if(p.length<6){E.textContent='كلمة المرور يجب ألا تقل عن 6 أحرف';return}
-      if(mode==='reg'&&p!==q('#aP2').value){E.textContent='كلمتا المرور غير متطابقتين';return}
-      q('#aB').disabled=true;const err=mode==='reg'?await AUTH.register(u,p):await AUTH.login(u,p);q('#aB').disabled=false;
+      q('#aB').disabled=true;const err=await AUTH.login(u,p);q('#aB').disabled=false;
       if(err){E.textContent=err;return}
       if(!AUTH.s.name)AUTH.s.name=u;AUTH.put(AUTH.s);g.remove();res()}
   });
+}
+
+async function rpc(fn,args){const t=await AUTH.token();const r=await AUTH.call('/rest/v1/rpc/'+fn,{method:'POST',body:JSON.stringify(args||{})},t);if(!r.ok){const m=(r.j&&(r.j.message||''))||'';throw new Error(/exists/.test(m)?'اسم المستخدم موجود بالفعل':/weak/.test(m)?'كلمة المرور يجب ألا تقل عن 6 أحرف':/bad username/.test(m)?'اسم المستخدم غير صالح':'تعذر تنفيذ العملية')}return r.j}
+async function adminPanel(){
+  let g=document.getElementById('adminPanel');if(g)g.remove();
+  g=document.createElement('div');g.id='adminPanel';g.style.cssText='position:fixed;inset:0;background:rgba(15,23,42,.7);z-index:9998;display:flex;align-items:center;justify-content:center;padding:16px';
+  g.innerHTML='<div style="background:#fff;border-radius:14px;padding:20px;width:100%;max-width:480px;max-height:90vh;overflow:auto"><h3 style="margin-bottom:10px">إدارة المستخدمين</h3><div id="aList" style="margin-bottom:14px;font-size:14px">جارٍ التحميل...</div><div style="border-top:1px solid #e2e8f0;padding-top:12px"><b>إضافة مستخدم جديد</b><input id="nU" placeholder="اسم المستخدم" autocapitalize="none" style="width:100%;padding:9px;margin:8px 0;border:1px solid #cbd5e1;border-radius:8px"><input id="nP" placeholder="كلمة المرور (6 أحرف على الأقل)" style="width:100%;padding:9px;margin-bottom:8px;border:1px solid #cbd5e1;border-radius:8px"><div id="nE" style="color:#dc2626;min-height:18px;font-size:13px"></div><button id="nB" type="button" style="width:100%;padding:10px;border:0;border-radius:8px;background:#2563eb;color:#fff;font-weight:700;cursor:pointer">إنشاء الحساب</button></div><button id="nX" type="button" style="width:100%;margin-top:10px;padding:9px;border:1px solid #cbd5e1;background:#f1f5f9;border-radius:8px;cursor:pointer">إغلاق</button></div>';
+  document.body.appendChild(g);const q=s=>g.querySelector(s);q('#nX').onclick=()=>g.remove();
+  const ADM='admin@carrental-office.app';
+  async function refresh(){try{const l=await rpc('admin_list_users');const L=q('#aList');L.innerHTML='';l.forEach(u=>{const d=document.createElement('div');d.style.cssText='display:flex;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid #f1f5f9';const n=document.createElement('span');n.style.flex='1';n.textContent=(u.username||u.email.split('@')[0])+(u.email===ADM?' (المدير)':'');d.appendChild(n);
+    const pb=document.createElement('button');pb.type='button';pb.textContent='كلمة مرور جديدة';pb.onclick=async()=>{const p=prompt('كلمة المرور الجديدة (6 أحرف على الأقل)');if(!p)return;try{await rpc('admin_set_password',{p_id:u.id,p_password:p});alert('تم تغيير كلمة المرور')}catch(e){alert(e.message)}};d.appendChild(pb);
+    if(u.email!==ADM){const db=document.createElement('button');db.type='button';db.textContent='حذف';db.style.color='#dc2626';db.onclick=async()=>{if(!confirm('حذف هذا المستخدم وكل بياناته نهائيًا؟'))return;try{await rpc('admin_delete_user',{p_id:u.id});refresh()}catch(e){alert(e.message)}};d.appendChild(db)}L.appendChild(d)})}catch(e){q('#aList').textContent=e.message}}
+  q('#nB').onclick=async()=>{const u=q('#nU').value.trim(),p=q('#nP').value,E=q('#nE');E.style.color='#dc2626';E.textContent='';if(u.length<2){E.textContent='اسم المستخدم قصير جدًا';return}if(p.length<6){E.textContent='كلمة المرور يجب ألا تقل عن 6 أحرف';return}
+    q('#nB').disabled=true;try{await rpc('admin_create_user',{p_email:AUTH.email(u),p_username:u,p_password:p});E.style.color='#16a34a';E.textContent='تم إنشاء الحساب: '+u;q('#nU').value='';q('#nP').value='';refresh()}catch(e){E.textContent=e.message}q('#nB').disabled=false};
+  refresh();
 }
 async function boot(){
   AUTH.load();
   if(!AUTH.s)await showGate();
   const b=document.createElement('div');b.id='userBar';b.innerHTML='<span>👤 '+esc(AUTH.s.name||'')+'</span><button type="button">خروج</button>';
   b.querySelector('button').onclick=()=>{if(confirm('تسجيل الخروج؟'))AUTH.logout()};document.body.appendChild(b);
+  if((AUTH.s.email||'')==='admin@carrental-office.app'){const ab=document.createElement('button');ab.type='button';ab.textContent='إدارة المستخدمين';ab.onclick=adminPanel;b.insertBefore(ab,b.querySelector('button'))}
   await load();render();
 }
 boot();
