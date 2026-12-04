@@ -451,7 +451,7 @@ function editContract(id,clientId,carId){
   let grp=(c.carId&&db.extcars.some(e=>e.id===c.carId))?'ext':'own';
   modal(isNew?'عقد إيجار جديد':'تعديل عقد #'+c.no,`<div class="fg">
    ${fld('العميل *',`<select name="clientId" required><option value="">— اختر العميل —</option>${opt(cOpts,c.clientId)}</select>`)}
-   <div class="fld full"><label>السيارة *</label><div style="display:flex;gap:8px;margin-bottom:8px"><button type="button" class="btn sm" id="gOwn">🚗 سيارات خاصة</button><button type="button" class="btn sm ghost" id="gExt">🚙 سيارات خارجية</button></div><input type="search" id="carQ" placeholder="🔍 ابحث بالماركة / الموديل / اللوحة / اللون" style="margin-bottom:8px"><select name="carId" id="carSel" size="6" required></select></div>
+   <div class="fld full"><label>السيارة *</label><div style="display:flex;gap:8px;margin-bottom:8px"><button type="button" class="btn sm" id="gOwn">🚗 سيارات خاصة</button><button type="button" class="btn sm ghost" id="gExt">🚙 سيارات خارجية</button></div><input type="search" id="carQ" placeholder="🔍 ابحث بالماركة / الموديل / اللوحة / اللون" style="margin-bottom:8px"><select name="carId" id="carSel" required></select></div>
    ${fld('تاريخ الاستلام *',`<input type="date" name="start" required value="${c.start}">`)}
    ${fld('تاريخ التسليم *',`<input type="date" name="end" required value="${c.end}">`)}
    ${fld('سعر اليوم *',`<input type="number" step="any" min="0" name="rate" required value="${esc(c.rate)}">`)}
@@ -467,7 +467,7 @@ function editContract(id,clientId,carId){
       $('#calc').innerHTML=`<div><small>عدد الأيام</small><b>${days}</b></div><div><small>الإجمالي</small><b>${money(tot)}</b></div>${f.payAmount?`<div><small>المتبقي بعد الدفعة</small><b>${money(tot-num(f.payAmount.value))}</b></div>`:''}`};
     const fillCars=()=>{const q=(f.querySelector('#carQ').value||'').trim().toLowerCase(),src=grp==='ext'?db.extcars:db.cars,cur=f.carId.value||c.carId;
       const l=src.filter(x=>!q||[x.brand,x.model,x.year,x.plate,x.color,x.owner,x.desc].join(' ').toLowerCase().includes(q));
-      f.carId.innerHTML=l.length?opt(l.map(x=>[x.id,lbl(x)]),cur):'<option value="" disabled>لا توجد سيارات مطابقة</option>';
+      f.carId.innerHTML='<option value="">— اختر السيارة —</option>'+(l.length?opt(l.map(x=>[x.id,lbl(x)]),cur):'<option value="" disabled>لا توجد سيارات مطابقة</option>');
       f.querySelector('#gOwn').className='btn sm'+(grp==='own'?'':' ghost');f.querySelector('#gExt').className='btn sm'+(grp==='ext'?'':' ghost')};
     f.querySelector('#gOwn').onclick=()=>{grp='own';f.carId.value='';fillCars()};f.querySelector('#gExt').onclick=()=>{grp='ext';f.carId.value='';fillCars()};
     f.querySelector('#carQ').oninput=fillCars;fillCars();
