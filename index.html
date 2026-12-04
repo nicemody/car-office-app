@@ -150,8 +150,8 @@ const DEFAULT_TERMS=`يلتزم المستأجر بقيادة السيارة ب�
 يُمنع استخدام السيارة في سباقات أو نقل بضائع محظورة أو السفر خارج البلاد إلا بموافقة كتابية من المكتب.
 في حالة تعطل السيارة يجب إبلاغ المكتب فورًا وعدم إجراء أي إصلاح دون موافقته.
 مبلغ التأمين يُرد للمستأجر عند تسليم السيارة سليمة وبعد خصم أي مستحقات.`;
-const KEYS=['clients','cars','contracts','maint','expenses','settings'];
-let db={clients:[],cars:[],contracts:[],maint:[],expenses:[],settings:{}};
+const KEYS=['clients','cars','contracts','maint','expenses','settings','extcars'];
+let db={clients:[],cars:[],contracts:[],maint:[],expenses:[],settings:{},extcars:[]};
 const DEF_SET=()=>({office:'مكتب تأجير السيارات',phone:'',address:'',currency:'ج.م',terms:DEFAULT_TERMS,logo:'',lastBackup:'',nextNo:1001});
 const SB_URL='https://djcplrbggktbskpkydgl.supabase.co',SB_KEY='sb_publishable_EtZSQCnTGjhDOT_K6pYrkA_oXtV4Sn-';
 const LOCALIDB={d:null,
@@ -174,7 +174,7 @@ async function load(){
   try{const rows=await IDB.all();const seen=new Set();for(const x of rows){if(KEYS.includes(x.key)&&x.value!==null){db[x.key]=x.value;seen.add(x.key)}}
     if(!seen.size)await migrateLocal();}
   catch(e){alert('تعذر تحميل البيانات من الخادم. تأكد من الاتصال بالإنترنت ثم أعد تحميل الصفحة.\n'+e.message)}
-  db.settings={...DEF_SET(),...db.settings};
+  db.settings={...DEF_SET(),...db.settings};if(!Array.isArray(db.extcars))db.extcars=[];
 }
 async function migrateLocal(){
   try{await LOCALIDB.open();const loc={};for(const k of KEYS){const v=await LOCALIDB.get(k);if(v!==undefined)loc[k]=v}
@@ -251,7 +251,7 @@ const fld=(label,inner,cls='')=>`<div class="fld ${cls}"><label>${label}</label>
 
 /* ============ التنقل ============ */
 const ui={q:'',fs:'',from:'',to:''};let cur='dash';
-const NAV=[['dash','🏠','الرئيسية'],['clients','👥','العملاء'],['cars','🚗','السيارات'],['contracts','📄','العقود'],['maint','🔧','الصيانة'],['finance','💰','الحسابات المالية'],['settings','⚙️','الإعدادات']];
+const NAV=[['dash','🏠','الرئيسية'],['clients','👥','العملاء'],['cars','🚗','السيارات'],['extcars','🚙','سيارات خارجية'],['contracts','📄','العقود'],['maint','🔧','الصيانة'],['finance','💰','الحسابات المالية'],['settings','⚙️','الإعدادات']];
 function drawSide(){
   const s=db.settings;
   $('#side').innerHTML=`<div class="brand">${s.logo?`<img src="${s.logo}">`:'<span class="lg">🚘</span>'}<span>${esc(s.office)}</span></div>`+
@@ -388,6 +388,45 @@ async function delCar(id){
   if(db.contracts.some(c=>c.carId===id)||db.maint.some(m=>m.carId===id))return alert('لا يمكن حذف سيارة لها عقود أو سجلات صيانة.');
   if(!confirm('حذف هذه السيارة نهائيًا؟'))return;
   db.cars=db.cars.filter(c=>c.id!==id);await save('cars');render();toast('تم الحذف');
+}
+
+/* ============ سيارات خارجية ============ */
+const EXS=[['avail','متاحة'],['rented','مؤجرة'],['unavail','غير متاحة']];
+function vExtCars(){
+  return {head:`<div class="ph"><h2>سيارات خارجية (${db.extcars.length})</h2><div class="tools">${searchBox('بحث بالماركة / الموديل / اللوحة / المالك')}<select id="fs"><option value="">كل الحالات</option>${opt(EXS,ui.fs)}</select><button class="btn" onclick="editExtCar()">+ إضافة سيارة</button></div></div>`,
+  list:()=>{const l=db.extcars.filter(c=>match([c.brand,c.model,c.plate,c.color,c.owner,c.ownerPhone,c.desc].join(' '))&&(!ui.fs||(c.status||'avail')===ui.fs));
+   if(!l.length)return '<div class="empty">لا توجد سيارات خارجية</div>';
+   return `<div class="grid cards">${l.map(c=>{const st=c.status||'avail',tg={avail:'free',rented:'rented',unavail:'maint'}[st];
+    return `<div class="item"><div class="img">${c.photo?`<img src="${c.photo}" onclick="event.stopPropagation();zoom(this)">`:'🚙'}</div><div class="bd"><div style="display:flex;justify-content:space-between;align-items:center"><h4>${esc(c.brand)} ${esc(c.model)} ${esc(c.year)}</h4><span class="tag ${tg}">${(EXS.find(x=>x[0]===st)||[])[1]}</span></div>
+    <div class="row"><span>المالك</span><b>${esc(c.owner)||'-'}</b></div><div class="row"><span>هاتف المالك</span><b dir="ltr">${esc(c.ownerPhone)||'-'}</b></div><div class="row"><span>رقم اللوحة</span><b>${esc(c.plate)||'-'}</b></div><div class="row"><span>اللون / ناقل الحركة</span><b>${esc(c.color)||'-'} / ${esc(c.gear)||'-'}</b></div><div class="row"><span>سعر اليوم للعميل</span><b class="pos">${c.rate?money(c.rate):'-'}</b></div><div class="row"><span>سعر اليوم للمالك</span><b>${c.ownerRate?money(c.ownerRate):'-'}</b></div>${c.desc?`<div class="row" style="display:block"><span>الأوصاف</span><div style="white-space:pre-wrap;margin-top:4px">${esc(c.desc)}</div></div>`:''}${c.notes?`<div class="row" style="display:block"><span>ملاحظات</span><div style="white-space:pre-wrap;margin-top:4px">${esc(c.notes)}</div></div>`:''}</div>
+    <div class="ft"><button class="btn sm ghost" onclick="editExtCar('${c.id}')">تعديل</button><button class="btn sm bad" onclick="delExtCar('${c.id}')">حذف</button></div></div>`}).join('')}</div>`}};
+}
+function editExtCar(id){
+  const c=id?db.extcars.find(x=>x.id===id):{};
+  modal(id?'تعديل سيارة خارجية':'إضافة سيارة خارجية',`<div class="fg">
+   ${fld('الماركة *',`<input name="brand" required value="${esc(c.brand)}">`)}
+   ${fld('الموديل *',`<input name="model" required value="${esc(c.model)}">`)}
+   ${fld('سنة الصنع',`<input name="year" type="number" value="${esc(c.year)}">`)}
+   ${fld('رقم اللوحة',`<input name="plate" value="${esc(c.plate)}">`)}
+   ${fld('اللون',`<input name="color" value="${esc(c.color)}">`)}
+   ${fld('ناقل الحركة',`<select name="gear">${opt(['أوتوماتيك','يدوي'],c.gear)}</select>`)}
+   ${fld('نوع الوقود',`<select name="fuelType">${opt(['بنزين','سولار','غاز','كهرباء','هجين'],c.fuelType)}</select>`)}
+   ${fld('عدد المقاعد',`<input name="seats" type="number" value="${esc(c.seats||5)}">`)}
+   ${fld('اسم المالك',`<input name="owner" value="${esc(c.owner)}">`)}
+   ${fld('هاتف المالك',`<input name="ownerPhone" dir="ltr" value="${esc(c.ownerPhone)}">`)}
+   ${fld('سعر اليوم للعميل',`<input name="rate" type="number" min="0" step="any" value="${esc(c.rate)}">`)}
+   ${fld('سعر اليوم للمالك',`<input name="ownerRate" type="number" min="0" step="any" value="${esc(c.ownerRate)}">`)}
+   ${fld('الحالة',`<select name="status">${opt(EXS,c.status||'avail')}</select>`)}
+   ${fld('الأوصاف (المواصفات)',`<textarea name="desc" rows="3" placeholder="مثال: فبريكا، فتحة سقف، كاميرا، 7 راكب...">${esc(c.desc)}</textarea>`,'full')}
+   ${fld('ملاحظات',`<textarea name="notes" rows="2">${esc(c.notes)}</textarea>`,'full')}
+   <div class="full">${picker('photo','صورة السيارة',c.photo)}</div></div>`,
+  {wide:1,onSave:async d=>{
+    if(id)Object.assign(c,d);else{d.id=uid();db.extcars.push(d)}
+    await save('extcars');closeModal();render();toast('تم الحفظ ✓')}});
+}
+async function delExtCar(id){
+  if(!confirm('حذف هذه السيارة نهائيًا؟'))return;
+  db.extcars=db.extcars.filter(c=>c.id!==id);await save('extcars');render();toast('تم الحذف');
 }
 
 /* ============ العقود ============ */
@@ -623,7 +662,7 @@ $('#importFile').onchange=async e=>{
 async function wipeAll(){
   if(!confirm('سيتم حذف كل البيانات نهائيًا! هل قمت بتصدير نسخة احتياطية؟'))return;
   if(prompt('للتأكيد اكتب كلمة: حذف')!=='حذف')return;
-  db={clients:[],cars:[],contracts:[],maint:[],expenses:[],settings:DEF_SET()};await save();go('dash');toast('تم مسح البيانات');
+  db={clients:[],cars:[],contracts:[],maint:[],expenses:[],settings:DEF_SET(),extcars:[]};await save();go('dash');toast('تم مسح البيانات');
 }
 
 /* ============ بيانات وصور تجريبية ============ */
@@ -662,7 +701,7 @@ async function removeDemo(){
   await save();render();toast(kept?`تم الحذف (تم الإبقاء على ${kept} سجل تجريبي مرتبط ببياناتك)`:'تم حذف البيانات التجريبية ✓');
 }
 
-const VIEWS={dash:vDash,clients:vClients,cars:vCars,contracts:vContracts,maint:vMaint,finance:vFinance,settings:vSettings};
+const VIEWS={dash:vDash,clients:vClients,cars:vCars,extcars:vExtCars,contracts:vContracts,maint:vMaint,finance:vFinance,settings:vSettings};
 
 function showGate(){
   return new Promise(res=>{
