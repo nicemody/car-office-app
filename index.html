@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Cache-Control" content="no-cache, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta name="build" content="20261204c">
+<meta http-equiv="Cache-Control" content="no-cache, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta name="build" content="20261204d">
 <script>try{fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/name="build" content="([^"]+)"/),c=document.querySelector('meta[name=build]');if(m&&c&&m[1]!==c.content&&!/[?&]v=/.test(location.search))location.replace(location.pathname+"?v="+m[1])}).catch(function(){})}catch(e){}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>برنامج إدارة مكتب تأجير السيارات</title>
@@ -450,10 +450,27 @@ function editContract(id,clientId,carId){
   const cOpts=db.clients.map(x=>[x.id,x.name+(x.blocked?' ⚠':'')+' — '+x.phone]);
   const isExt=x=>db.extcars.some(e=>e.id===x.id);
   const lbl=x=>`${x.brand} ${x.model}${x.year?' '+x.year:''} - ${x.plate||'بدون لوحة'} (${isExt(x)&&carStatus(x)==='maint'?'غير متاحة':CS[carStatus(x)]})`;
-  let grp=(c.carId&&db.extcars.some(e=>e.id===c.carId))?'ext':'own';
+  let grp=(c.carId&&db.extcars.some(e=>e.id===c.carId))?'ext':'own',xnew=false;
   modal(isNew?'عقد إيجار جديد':'تعديل عقد #'+c.no,`<div class="fg">
    ${fld('العميل *',`<select name="clientId" required><option value="">— اختر العميل —</option>${opt(cOpts,c.clientId)}</select>`)}
-   <div class="fld full"><label>السيارة *</label><div style="display:flex;gap:8px;margin-bottom:8px"><button type="button" class="btn sm" id="gOwn">🚗 سيارات خاصة</button><button type="button" class="btn sm ghost" id="gExt">🚙 سيارات خارجية</button></div><input type="search" id="carQ" placeholder="🔍 ابحث بالماركة / الموديل / اللوحة / اللون" style="margin-bottom:8px"><select name="carId" id="carSel" required></select></div>
+   <div class="fld full"><label>السيارة *</label><div style="display:flex;gap:8px;margin-bottom:8px"><button type="button" class="btn sm" id="gOwn">🚗 سيارات خاصة</button><button type="button" class="btn sm ghost" id="gExt">🚙 سيارات خارجية</button></div><div id="xMode" style="display:none;gap:8px;margin-bottom:8px;flex-wrap:wrap"><button type="button" class="btn sm" id="xOld">🔎 سيارة خارجية موجودة</button><button type="button" class="btn sm ghost" id="xNew">➕ سيارة خارجية جديدة</button></div><div id="oldBox"><input type="search" id="carQ" placeholder="🔍 ابحث بالماركة / الموديل / اللوحة / اللون" style="margin-bottom:8px"><select name="carId" id="carSel" required></select></div>
+   <div id="newBox" style="display:none;border:1px dashed var(--pri);border-radius:10px;padding:10px"><div style="font-weight:700;margin-bottom:8px">بيانات السيارة الخارجية الجديدة (تتحفظ تلقائيًا في قسم سيارات خارجية عند حفظ العقد)</div><div class="fg">
+   ${fld('الماركة *','<input name="nx_brand">')}
+   ${fld('الموديل *','<input name="nx_model">')}
+   ${fld('سنة الصنع','<input name="nx_year" type="number">')}
+   ${fld('رقم اللوحة','<input name="nx_plate">')}
+   ${fld('اللون','<input name="nx_color">')}
+   ${fld('ناقل الحركة',`<select name="nx_gear">${opt(['أوتوماتيك','يدوي'])}</select>`)}
+   ${fld('نوع الوقود',`<select name="nx_fuelType">${opt(['بنزين','سولار','غاز','كهرباء','هجين'])}</select>`)}
+   ${fld('عدد المقاعد','<input name="nx_seats" type="number" value="5">')}
+   ${fld('اسم المالك','<input name="nx_owner">')}
+   ${fld('هاتف المالك','<input name="nx_ownerPhone" dir="ltr">')}
+   ${fld('سعر اليوم للعميل','<input name="nx_rate" type="number" min="0" step="any">')}
+   ${fld('سعر اليوم للمالك','<input name="nx_ownerRate" type="number" min="0" step="any">')}
+   ${fld('الحالة',`<select name="nx_status">${opt(EXS,'avail')}</select>`)}
+   ${fld('الأوصاف (المواصفات)','<textarea name="nx_desc" rows="2" placeholder="مثال: فبريكا، فتحة سقف، كاميرا..."></textarea>','full')}
+   ${fld('ملاحظات','<textarea name="nx_notes" rows="2"></textarea>','full')}
+   <div class="full">${picker('nx_photo','صورة السيارة','')}</div></div></div></div>
    ${fld('تاريخ الاستلام *',`<input type="date" name="start" required value="${c.start}">`)}
    ${fld('تاريخ التسليم *',`<input type="date" name="end" required value="${c.end}">`)}
    ${fld('سعر اليوم *',`<input type="number" step="any" min="0" name="rate" required value="${esc(c.rate)}">`)}
@@ -470,16 +487,33 @@ function editContract(id,clientId,carId){
     const fillCars=()=>{const q=(f.querySelector('#carQ').value||'').trim().toLowerCase(),src=grp==='ext'?db.extcars:db.cars,cur=f.carId.value||c.carId;
       const l=src.filter(x=>!q||[x.brand,x.model,x.year,x.plate,x.color,x.owner,x.desc].join(' ').toLowerCase().includes(q));
       f.carId.innerHTML='<option value="">— اختر السيارة —</option>'+(l.length?opt(l.map(x=>[x.id,lbl(x)]),cur):'<option value="" disabled>لا توجد سيارات مطابقة</option>');
-      f.querySelector('#gOwn').className='btn sm'+(grp==='own'?'':' ghost');f.querySelector('#gExt').className='btn sm'+(grp==='ext'?'':' ghost')};
-    f.querySelector('#gOwn').onclick=()=>{grp='own';f.carId.value='';fillCars()};f.querySelector('#gExt').onclick=()=>{grp='ext';f.carId.value='';fillCars()};
+      f.querySelector('#gOwn').className='btn sm'+(grp==='own'?'':' ghost');f.querySelector('#gExt').className='btn sm'+(grp==='ext'?'':' ghost');
+      f.querySelector('#xMode').style.display=grp==='ext'?'flex':'none';
+      f.querySelector('#oldBox').style.display=xnew?'none':'block';f.querySelector('#newBox').style.display=(grp==='ext'&&xnew)?'block':'none';
+      f.carId.required=!(grp==='ext'&&xnew);
+      f.querySelector('#xOld').className='btn sm'+(xnew?' ghost':'');f.querySelector('#xNew').className='btn sm'+(xnew?'':' ghost')};
+    f.querySelector('#gOwn').onclick=()=>{grp='own';xnew=false;f.carId.value='';fillCars()};f.querySelector('#gExt').onclick=()=>{grp='ext';f.carId.value='';fillCars()};
+    f.querySelector('#xOld').onclick=()=>{xnew=false;fillCars()};f.querySelector('#xNew').onclick=()=>{xnew=true;f.carId.value='';fillCars();const b=f.querySelector('#newBox');if(b.scrollIntoView)b.scrollIntoView({block:'nearest'})};
+    const nr=f.querySelector('[name=nx_rate]');if(nr)nr.addEventListener('input',()=>{f.rate.value=nr.value;upd()});
     f.querySelector('#carQ').oninput=fillCars;fillCars();
     f.carId.onchange=()=>{const x=getCar(f.carId.value);if(x){f.rate.value=x.rate||0;if(!isExt(x))f.startKm.value=x.km||''}upd()};
     f.addEventListener('input',upd);upd()},
   onSave:async d=>{
+    const nx={};Object.keys(d).forEach(k=>{if(k.indexOf('nx_')===0){nx[k.slice(3)]=d[k];delete d[k]}});
+    let newCar=null;
+    if(grp==='ext'&&xnew){
+      if(!(nx.brand||'').trim()||!(nx.model||'').trim())return alert('اكتب الماركة والموديل للسيارة الجديدة.');
+      const nz=v=>String(v||'').replace(/\s+/g,'').toLowerCase(),pl=nz(nx.plate);
+      if(pl){const dup=db.extcars.find(e=>nz(e.plate)===pl)||db.cars.find(e=>nz(e.plate)===pl);
+        if(dup)return alert('رقم اللوحة ده موجود بالفعل ('+dup.brand+' '+dup.model+'). اختر السيارة من "سيارة خارجية موجودة" بدل ما تضيفها تاني.');}
+      newCar={id:uid(),brand:nx.brand.trim(),model:nx.model.trim(),year:nx.year,plate:(nx.plate||'').trim(),color:nx.color,gear:nx.gear,fuelType:nx.fuelType,seats:nx.seats||5,owner:nx.owner,ownerPhone:nx.ownerPhone,rate:nx.rate,ownerRate:nx.ownerRate,status:nx.status||'avail',desc:nx.desc,notes:nx.notes,photo:nx.photo||''};
+      if(!d.rate&&nx.rate)d.rate=nx.rate;
+      d.carId=newCar.id;
+    }
     if(!d.carId)return alert('اختر السيارة من القائمة.');
     if(d.end<d.start)return alert('تاريخ التسليم يجب أن يكون بعد تاريخ الاستلام.');
-    const car=getCar(d.carId),cl=getClient(d.clientId);
-    if(isNew||c.carId!==d.carId||c.start!==d.start||c.end!==d.end){
+    const car=newCar||getCar(d.carId),cl=getClient(d.clientId);
+    if(!newCar&&(isNew||c.carId!==d.carId||c.start!==d.start||c.end!==d.end)){
       const clash=db.contracts.find(x=>x.id!==id&&x.carId===d.carId&&x.status==='active'&&x.start<=d.end&&x.end>=d.start);
       if(clash)return alert(`السيارة محجوزة في هذه الفترة بالعقد رقم ${clash.no} (${clientName(clash.clientId)} من ${clash.start} إلى ${clash.end}).`);
       if(db.maint.some(m=>m.carId===d.carId&&m.status==='open')&&!confirm('هذه السيارة حاليًا في الصيانة. هل تريد المتابعة؟'))return;
@@ -488,9 +522,10 @@ function editContract(id,clientId,carId){
     const pay=num(d.payAmount),pm=d.payMethod;delete d.payAmount;delete d.payMethod;
     if(isNew){Object.assign(d,{id:uid(),no:db.settings.nextNo++,status:'active',created:todayISO(),payments:[]});
       if(pay>0)d.payments.push({id:uid(),date:todayISO(),amount:pay,method:pm,note:'دفعة مقدمة'});
-      db.contracts.push(d);await save('contracts','settings');
+      if(newCar)db.extcars.push(newCar);
+      db.contracts.push(d);await save(...(newCar?['extcars']:[]),'contracts','settings');
       closeModal();render();toast('تم إنشاء العقد ✓');if(confirm('هل تريد طباعة العقد الآن؟'))printContract(d.id);
-    }else{Object.assign(c,d);await save('contracts');closeModal();render();toast('تم تحديث العقد ✓')}
+    }else{if(newCar)db.extcars.push(newCar);Object.assign(c,d);await save(...(newCar?['extcars']:[]),'contracts');closeModal();render();toast('تم تحديث العقد ✓')}
   }});
 }
 function addPayment(id){
