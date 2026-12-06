@@ -1,0 +1,35 @@
+name: push-notifications
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+    inputs:
+      test:
+        description: 'Send a test notification to every registered device'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: push-notifications
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install web-push
+        run: npm install web-push@3.6.7 --no-audit --no-fund --loglevel=error
+      - name: Send due notifications
+        run: node scripts/send-push.mjs
+        env:
+          PUSH_SECRET: ${{ secrets.PUSH_SECRET }}
+          TEST: ${{ inputs.test == true && 'true' || 'false' }}

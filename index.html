@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Cache-Control" content="no-cache, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta name="build" content="20261204d">
+<meta http-equiv="Cache-Control" content="no-cache, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta name="build" content="20261206a">
 <script>try{fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/name="build" content="([^"]+)"/),c=document.querySelector('meta[name=build]');if(m&&c&&m[1]!==c.content&&!/[?&]v=/.test(location.search))location.replace(location.pathname+"?v="+m[1])}).catch(function(){})}catch(e){}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>برنامج إدارة مكتب تأجير السيارات</title>
@@ -173,7 +173,7 @@ const IDB={
  async all(){const t=await AUTH.token();const r=await AUTH.call('/rest/v1/app_data?select=key,value',{},t);if(!r.ok)throw new Error('read '+r.status);return r.j},
  async set(k,v){const t=await AUTH.token();const r=await AUTH.call('/rest/v1/app_data?on_conflict=user_id,key',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:AUTH.s.uid,key:k,value:v,updated_at:new Date().toISOString()})},t);if(!r.ok)throw new Error('write '+r.status)}};
 async function load(){
-  try{const rows=await IDB.all();const seen=new Set();for(const x of rows){if(KEYS.includes(x.key)&&x.value!==null){db[x.key]=x.value;seen.add(x.key)}}
+  try{const rows=await IDB.all();const seen=new Set();for(const x of rows){if(KEYS.includes(x.key)&&x.value!==null){db[x.key]=x.value;seen.add(x.key)}if(x.key==='pushsubs'&&Array.isArray(x.value))db.pushsubs=x.value}
     if(!seen.size)await migrateLocal();}
   catch(e){alert('تعذر تحميل البيانات من الخادم. تأكد من الاتصال بالإنترنت ثم أعد تحميل الصفحة.\n'+e.message)}
   db.settings={...DEF_SET(),...db.settings};if(!Array.isArray(db.extcars))db.extcars=[];
@@ -185,6 +185,74 @@ async function migrateLocal(){
       for(const k of KEYS)if(loc[k]!==undefined)db[k]=loc[k];db.settings={...DEF_SET(),...db.settings};await save();toast('تم نقل البيانات إلى حسابك ✓')}}catch(e){}
 }
 async function save(...keys){try{for(const k of (keys.length?keys:KEYS))await IDB.set(k,db[k])}catch(e){alert('فشل حفظ البيانات: '+e.message)}}
+
+/* ============ إشعارات الموبايل (Web Push) ============ */
+const PUSH={
+  key:'BESntblOYMaVJfti-eGRf44glQHVrM_T-bevsJUM3Ey0D-FGecf6N1ySJF5WAaSem5n-htSBkSqm05XAJ5azYXA',
+  _reg:null,
+  isIOS(){return /iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)},
+  standalone(){try{return (window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true}catch(e){return false}},
+  supported(){return ('serviceWorker' in navigator)&&('PushManager' in window)&&('Notification' in window)},
+  b64(s){const pad='='.repeat((4-s.length%4)%4),b=atob((s+pad).replace(/-/g,'+').replace(/_/g,'/'));const u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u},
+  async reg(){
+    if(this._reg)return this._reg;
+    this._reg=await navigator.serviceWorker.register('sw.js',{scope:'./'});
+    await navigator.serviceWorker.ready;
+    return this._reg;
+  },
+  async current(){try{if(!this.supported())return null;const r=await navigator.serviceWorker.getRegistration();if(!r)return null;return await r.pushManager.getSubscription()}catch(e){return null}},
+  async save(sub){
+    const j=sub.toJSON();
+    const one={endpoint:j.endpoint,keys:j.keys,ua:navigator.userAgent.slice(0,160),at:new Date().toISOString(),user:(AUTH.s&&AUTH.s.name)||''};
+    const list=(db.pushsubs||[]).filter(x=>x&&x.endpoint!==one.endpoint);list.push(one);
+    db.pushsubs=list;await IDB.set('pushsubs',list);
+  },
+  async enable(){
+    if(!this.supported()){
+      alert(this.isIOS()?'متصفح الآيفون مش بيدعم الإشعارات من جوه الصفحة. أضف البرنامج للشاشة الرئيسية من Safari، افتحه من الأيقونة، وبعدين فعّل الإشعارات من هنا.':'المتصفح ده مش بيدعم الإشعارات. افتح البرنامج من كروم على الموبايل وفعّل الإشعارات من هناك.');
+      return;
+    }
+    if(this.isIOS()&&!this.standalone()){
+      alert('عشان الإشعارات تشتغل على الآيفون: افتح البرنامج في Safari، اضغط زر المشاركة، اختار "إضافة إلى الشاشة الرئيسية"، وبعدين افتحه من الأيقونة وفعّل الإشعارات من هنا.');
+      return;
+    }
+    let p=Notification.permission;
+    if(p!=='granted'){try{p=await Notification.requestPermission()}catch(e){}}
+    if(p!=='granted'){alert('لازم توافق على الإشعارات من رسالة المتصفح عشان تشتغل. لو رفضتها، افتح إعدادات الموقع في كروم واسمح بالإشعارات.');render();return}
+    try{
+      const r=await this.reg();
+      let sub=await r.pushManager.getSubscription();
+      if(!sub)sub=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:this.b64(this.key)});
+      await this.save(sub);
+      try{await r.showNotification('الإشعارات شغالة ✓',{body:'هيوصلك تنبيه على الموبايل لما يكون فيه عقد بينتهي أو مستحقات أو عقد جديد.',dir:'rtl',lang:'ar',icon:'icon-192.png',tag:'test'})}catch(e){}
+      render();toast('تم تشغيل الإشعارات ✓');
+    }catch(e){alert('تعذر تشغيل الإشعارات: '+(e.message||e))}
+  },
+  async disable(){
+    try{
+      const r=await navigator.serviceWorker.getRegistration();
+      if(r){const sub=await r.pushManager.getSubscription();if(sub){const ep=sub.endpoint;await sub.unsubscribe();db.pushsubs=(db.pushsubs||[]).filter(x=>x.endpoint!==ep);await IDB.set('pushsubs',db.pushsubs)}}
+      toast('تم إيقاف الإشعارات');render();
+    }catch(e){alert('تعذر إيقاف الإشعارات')}
+  },
+  async sync(){
+    try{
+      if(!this.supported()||Notification.permission!=='granted')return;
+      const r=await navigator.serviceWorker.getRegistration();
+      if(!r)return;
+      const sub=await r.pushManager.getSubscription();
+      if(!sub)return;
+      if(!(db.pushsubs||[]).some(x=>x.endpoint===sub.endpoint))await this.save(sub);
+    }catch(e){}
+  },
+  status(){
+    if(!this.supported())return {ok:false,txt:this.isIOS()?'الآيفون: الإشعارات بتشتغل بعد إضافة البرنامج للشاشة الرئيسية من Safari.':'المتصفح ده مش بيدعم الإشعارات — افتح البرنامج من كروم.'};
+    if(Notification.permission==='denied')return {ok:false,txt:'الإشعارات مرفوضة من إعدادات المتصفح. اسمح بها من إعدادات الموقع في كروم.'};
+    if(Notification.permission==='granted'&&(db.pushsubs||[]).length)return {ok:true,txt:'الإشعارات مفعّلة على الجهاز ده ✓'};
+    return {ok:false,txt:'الإشعارات متوقفة — اضغط تشغيل الإشعارات.'};
+  }
+};
+
 
 /* ============ دوال الأعمال ============ */
 const getClient=id=>db.clients.find(x=>x.id===id),getCar=id=>db.cars.find(x=>x.id===id)||(db.extcars||[]).find(x=>x.id===id);
@@ -677,6 +745,7 @@ function vSettings(){
   <div class="card"><h3>النسخ الاحتياطي</h3><p style="color:var(--mut);margin-bottom:12px;line-height:1.8">يتم حفظ بياناتك داخل هذا المتصفح. للحفاظ عليها أو نقلها لجهاز آخر، صدّر ملفًا واحدًا يحتوي على كل البيانات والصور، ثم استورده متى احتجت.</p>
   <p style="margin-bottom:12px">آخر نسخة احتياطية: <b>${s.lastBackup?new Date(s.lastBackup).toLocaleString('ar-EG'):'لم يتم بعد'}</b></p>
   <div class="tools"><button class="btn" onclick="exportAll()">⬇️ تصدير كل البيانات</button><button class="btn ghost" onclick="$('#importFile').click()">⬆️ استيراد من ملف</button></div>
+  <hr style="margin:18px 0;border:0;border-top:1px solid var(--bd)"><h3>إشعارات الموبايل</h3><p style="color:var(--mut);margin-bottom:8px;line-height:1.8">${PUSH.status().txt}</p><p style="color:var(--mut);margin-bottom:12px;line-height:1.8">إشعار واحد الصبح الساعة ٧ فيه العقود اللي بتخلص النهارده أو بكرة والمستحقات، وإشعار فورًا لما يتسجل عقد جديد. بيشتغل والبرنامج مقفول، بشرط تفتح البرنامج من كروم أو من الأيقونة المضافة من كروم، مش من ملف الـ APK.</p><div class="tools"><button type="button" class="btn" onclick="PUSH.enable()">🔔 تشغيل الإشعارات</button><button type="button" class="btn ghost" onclick="PUSH.disable()">إيقاف الإشعارات</button></div>
   <hr style="margin:18px 0;border:0;border-top:1px solid var(--bd)"><h3>بيانات تجريبية</h3><p style="color:var(--mut);margin-bottom:12px;line-height:1.8">أضف عملاء وسيارات وعقودًا وصيانة ومصروفات بصور تجريبية لتجربة البرنامج، ثم احذفها دون المساس ببياناتك الحقيقية.</p><div class="tools"><button class="btn ok" onclick="loadDemo()">➕ إضافة بيانات تجريبية</button><button class="btn ghost" onclick="removeDemo()">🧹 حذف البيانات التجريبية فقط</button></div>
   <hr style="margin:18px 0;border:0;border-top:1px solid var(--bd)"><h3>منطقة الخطر</h3><button class="btn bad" onclick="wipeAll()">🗑 مسح كل البيانات</button></div></div>`};
 }
@@ -789,7 +858,7 @@ async function boot(){
   const b=document.createElement('div');b.id='userBar';b.innerHTML='<span>👤 '+esc(AUTH.s.name||'')+'</span><button type="button">خروج</button>';
   b.querySelector('button').onclick=()=>{if(confirm('تسجيل الخروج؟'))AUTH.logout()};document.body.appendChild(b);
   if((AUTH.s.email||'')==='admin@carrental-office.app'){const ab=document.createElement('button');ab.type='button';ab.textContent='إدارة المستخدمين';ab.onclick=adminPanel;b.insertBefore(ab,b.querySelector('button'))}
-  await load();render();
+  await load();render();PUSH.sync();
 }
 boot();
 
