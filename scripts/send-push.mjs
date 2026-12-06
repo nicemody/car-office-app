@@ -6,10 +6,11 @@
  */
 import webpush from 'web-push';
 
-const SB = 'https://djcplrbggktbskpkydgl.supabase.co';
+const SB = process.env.SB_URL || 'https://djcplrbggktbskpkydgl.supabase.co';
 const SB_KEY = 'sb_publishable_EtZSQCnTGjhDOT_K6pYrkA_oXtV4Sn-';
 const SECRET = process.env.PUSH_SECRET || '';
 const TEST = String(process.env.TEST || 'false').toLowerCase() === 'true';
+const DRY = String(process.env.DRY || 'false').toLowerCase() === 'true';
 const TZ = 'Africa/Cairo';
 
 if (!SECRET) { console.error('missing PUSH_SECRET'); process.exit(1); }
@@ -118,7 +119,7 @@ const main = async () => {
   for (const u of users) {
     const data = u.data || {};
     const subs = Array.isArray(data.pushsubs) ? data.pushsubs.filter(s => s && s.endpoint && s.keys) : [];
-    if (!subs.length) continue;
+    if (!subs.length && !DRY) continue;
     const state = data.pushstate && typeof data.pushstate === 'object' ? data.pushstate : {};
     const seen = Array.isArray(state.seen) ? state.seen : [];
     const jobs = [];
@@ -132,6 +133,7 @@ const main = async () => {
     }
 
     if (!jobs.length) { console.log('user ' + u.user_id + ': no notifications due'); continue; }
+    if (DRY) { console.log('DRY user ' + u.user_id + ' subs=' + subs.length + ' jobs=' + JSON.stringify(jobs, null, 1)); continue; }
 
     const dead = [];
     let sent = 0;
