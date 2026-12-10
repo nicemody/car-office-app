@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Cache-Control" content="no-cache, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta name="build" content="20261211a">
+<meta http-equiv="Cache-Control" content="no-cache, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta name="build" content="20261211c">
 <script>try{fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/name="build" content="([^"]+)"/),c=document.querySelector('meta[name=build]');if(m&&c&&m[1]!==c.content&&!/[?&]v=/.test(location.search))location.replace(location.pathname+"?v="+m[1])}).catch(function(){})}catch(e){}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>برنامج إدارة مكتب تأجير السيارات</title>
@@ -178,7 +178,6 @@ async function load(){
   catch(e){alert('تعذر تحميل البيانات من الخادم. تأكد من الاتصال بالإنترنت ثم أعد تحميل الصفحة.\n'+e.message)}
   db.settings={...DEF_SET(),...db.settings};if(!Array.isArray(db.extcars))db.extcars=[];
   if(!Array.isArray(db.owners))db.owners=[];if(!Array.isArray(db.ownerPayments))db.ownerPayments=[];
-  await migrateOwners();
 }
 async function migrateLocal(){
   try{await LOCALIDB.open();const loc={};for(const k of KEYS){const v=await LOCALIDB.get(k);if(v!==undefined)loc[k]=v}
@@ -264,6 +263,7 @@ const cDays=c=>rentalDays(c.start,c.end);
 const cTotal=c=>cDays(c)*num(c.rate)-num(c.discount)+num(c.extra);
 const cPaid=c=>(c.payments||[]).reduce((s,p)=>s+num(p.amount),0);
 const cRem=c=>cTotal(c)-cPaid(c);
+const own=c=>c.own==='other'?'other':'office';
 function carStatus(car){
   if((db.extcars||[]).some(x=>x.id===car.id)){if(car.status==='unavail')return 'maint';const a=db.contracts.filter(c=>c.carId===car.id&&c.status==='active');if(a.some(c=>c.start<=todayISO())||car.status==='rented')return 'rented';return a.length?'booked':'free'}
   if(db.maint.some(m=>m.carId===car.id&&m.status==='open'))return 'maint';
@@ -323,7 +323,7 @@ const opt=(arr,sel)=>arr.map(x=>{const[v,l]=Array.isArray(x)?x:[x,x];return `<op
 const fld=(label,inner,cls='')=>`<div class="fld ${cls}"><label>${label}</label>${inner}</div>`;
 
 /* ============ التنقل ============ */
-const ui={q:'',fs:'',from:'',to:''};let cur='dash';
+const ui={q:'',fs:'',from:'',to:'',own:'office'};let cur='dash';
 const NAV=[['dash','🏠','الرئيسية'],['clients','👥','العملاء'],['cars','🚗','السيارات'],['extcars','🚙','سيارات خارجية'],['contracts','📄','العقود'],['maint','🔧','الصيانة'],['finance','💰','الحسابات المالية'],['settings','⚙️','الإعدادات']];
 function drawSide(){
   const s=db.settings;
@@ -331,7 +331,7 @@ function drawSide(){
    NAV.map(([k,i,l])=>`<button class="nav ${cur===k?'act':''}" onclick="go('${k}')"><span>${i}</span>${l}</button>`).join('')+
    `<div class="sp"></div><button class="nav" onclick="exportAll()"><span>⬇️</span>تصدير كل البيانات</button><button class="nav" onclick="$('#importFile').click()"><span>⬆️</span>استيراد بيانات</button>`;
 }
-function go(k){cur=k;ui.q='';ui.fs='';if(k==='finance'&&!ui.from){const t=todayISO();ui.from=t.slice(0,8)+'01';ui.to=t}render()}
+function go(k){cur=k;ui.q='';ui.fs='';ui.own='office';if(k==='finance'&&!ui.from){const t=todayISO();ui.from=t.slice(0,8)+'01';ui.to=t}render()}
 function render(){
   drawSide();
   const v=VIEWS[cur]();
@@ -417,18 +417,20 @@ async function delClient(id){
 
 /* ============ السيارات ============ */
 function vCars(){
-  return {head:`<div class="ph"><h2>السيارات (${db.cars.length})</h2><div class="tools">${searchBox('بحث بالماركة / الموديل / اللوحة')}<select id="fs"><option value="">كل الحالات</option>${opt(Object.entries(CS),ui.fs)}</select><button class="btn" onclick="editCar()">+ إضافة سيارة</button></div></div>`,
-  list:()=>{const l=db.cars.filter(c=>match([c.brand,c.model,c.plate,c.color].join(' '))&&(!ui.fs||carStatus(c)===ui.fs));
-   if(!l.length)return '<div class="empty">لا توجد سيارات</div>';
+  return {head:`<div class="ph"><h2>السيارات (${db.cars.length})</h2><div class="tools">${searchBox('بحث بالماركة / الموديل / اللوحة')}<select id="fs"><option value="">كل الحالات</option>${opt(Object.entries(CS),ui.fs)}</select><button class="btn ghost" onclick="ownersList()">👤 حسابات الملاك</button><button class="btn" onclick="editCar()">+ إضافة سيارة</button></div></div>`,
+  list:()=>{const nO=db.cars.filter(c=>own(c)==='office').length,nG=db.cars.filter(c=>own(c)==='other').length;
+   const bar=`<div class="tools" style="margin-bottom:14px"><button class="btn sm ${ui.own==='office'?'':'ghost'}" onclick="ui.own='office';render()">🏢 سيارات المكتب (${nO})</button><button class="btn sm ${ui.own==='other'?'':'ghost'}" onclick="ui.own='other';render()">👤 سيارات ملك الغير (${nG})</button></div>`;
+   const l=db.cars.filter(c=>own(c)===ui.own&&match([c.brand,c.model,c.plate,c.color].join(' '))&&(!ui.fs||carStatus(c)===ui.fs));
+   if(!l.length)return bar+'<div class="empty">'+(ui.own==='other'?'لا توجد سيارات ملك الغير':'لا توجد سيارات')+'</div>';
    const t=todayISO();
-   return `<div class="grid cards">${l.map(c=>{const s=carStatus(c);
+   return bar+`<div class="grid cards">${l.map(c=>{const s=carStatus(c);
     const exp=[['insuranceExpiry','التأمين'],['licenseExpiry','الرخصة']].filter(([k])=>c[k]&&c[k]<=addDays(t,30)).map(([k,l])=>`<div class="row" style="color:var(--bad)"><span>⚠ ${l}</span><b style="color:var(--bad)">${c[k]}</b></div>`).join('');
     return `<div class="item"><div class="img">${c.photo?`<img src="${c.photo}" onclick="event.stopPropagation();zoom(this)">`:'🚗'}</div><div class="bd"><div style="display:flex;justify-content:space-between;align-items:center"><h4>${esc(c.brand)} ${esc(c.model)} ${esc(c.year)}</h4><span class="tag ${s}">${CS[s]}</span></div>
-    <div class="row"><span>رقم اللوحة</span><b>${esc(c.plate)}</b></div><div class="row"><span>اللون / ناقل الحركة</span><b>${esc(c.color)||'-'} / ${esc(c.gear)||'-'}</b></div><div class="row"><span>العداد</span><b>${Number(c.km||0).toLocaleString('en-US')} كم</b></div><div class="row"><span>سعر الإيجار اليومي</span><b class="pos">${money(c.rate)}</b></div>${exp}</div>
-    <div class="ft"><button class="btn sm" onclick="editContract(null,null,'${c.id}')">تأجير</button><button class="btn sm ghost" onclick="carHistory('${c.id}')">السجل</button><button class="btn sm ghost" onclick="editCar('${c.id}')">تعديل</button><button class="btn sm bad" onclick="delCar('${c.id}')">حذف</button></div></div>`}).join('')}</div>`}};
+    <div class="row"><span>رقم اللوحة</span><b>${esc(c.plate)}</b></div><div class="row"><span>اللون / ناقل الحركة</span><b>${esc(c.color)||'-'} / ${esc(c.gear)||'-'}</b></div>${own(c)==='other'?`<div class="row"><span>المالك</span><b>${c.ownerId&&getOwner(c.ownerId)?`<a href="#" onclick="event.preventDefault();ownerAccount('${c.ownerId}')" style="color:var(--pri)">${esc(getOwner(c.ownerId).name)}</a>`:'<span style="color:var(--bad)">غير محدد</span>'}</b></div>`:''}<div class="row"><span>العداد</span><b>${Number(c.km||0).toLocaleString('en-US')} كم</b></div><div class="row"><span>سعر الإيجار اليومي</span><b class="pos">${money(c.rate)}</b></div>${exp}</div>
+    <div class="ft">${own(c)==='other'&&c.ownerId?`<button class="btn sm ok" onclick="ownerAccount('${c.ownerId}')">💰 حساب المالك</button>`:''}<button class="btn sm" onclick="editContract(null,null,'${c.id}')">تأجير</button><button class="btn sm ghost" onclick="carHistory('${c.id}')">السجل</button><button class="btn sm ghost" onclick="editCar('${c.id}')">تعديل</button><button class="btn sm bad" onclick="delCar('${c.id}')">حذف</button></div></div>`}).join('')}</div>`}};
 }
 function editCar(id){
-  const c=id?getCar(id):{};
+  const c=id?getCar(id):{own:ui.own};
   modal(id?'تعديل سيارة':'إضافة سيارة',`<div class="fg">
    ${fld('الماركة *',`<input name="brand" required placeholder="مثال: تويوتا" value="${esc(c.brand)}">`)}
    ${fld('الموديل *',`<input name="model" required placeholder="مثال: كورولا" value="${esc(c.model)}">`)}
@@ -443,12 +445,38 @@ function editCar(id){
    ${fld('سعر الإيجار اليومي *',`<input name="rate" type="number" min="0" step="any" required value="${esc(c.rate)}">`)}
    ${fld('انتهاء التأمين',`<input name="insuranceExpiry" type="date" value="${esc(c.insuranceExpiry)}">`)}
    ${fld('انتهاء رخصة السيارة',`<input name="licenseExpiry" type="date" value="${esc(c.licenseExpiry)}">`)}
+   ${fld('نوع الملكية',`<select name="own">${opt([['office','🏢 سيارات المكتب'],['other','👤 سيارات ملك الغير']],own(c))}</select>`)}
+   <div class="full" id="ownBox" style="display:none"><div class="fg">
+   ${fld('المالك',`<select name="ownerId"><option value="">— اختر المالك —</option>${(db.owners||[]).map(o=>`<option value="${o.id}" ${o.id===c.ownerId?'selected':''}>${esc(o.name)}${o.phone?' — '+esc(o.phone):''}</option>`).join('')}<option value="__new">➕ مالك جديد (السيارة ملك الغير)</option></select>`)}
+   <div class="fld"><label>&nbsp;</label><button type="button" class="btn ghost sm" onclick="editOwner()">+ مالك جديد ببياناته</button></div>
+   <div class="full" id="newOw" style="display:none;border:1px dashed var(--pri);border-radius:10px;padding:10px"><div style="font-weight:700;margin-bottom:8px">بيانات المالك الجديد</div><div class="fg">
+   ${fld('اسم المالك *','<input name="no_name">')}
+   ${fld('هاتف المالك','<input name="no_phone" dir="ltr">')}
+   ${fld('طريقة الحساب',`<select name="no_mode">${opt(OMODE,'')}</select>`)}
+   ${fld('النسبة %','<input name="no_pct" type="number" min="0" max="100" step="any" placeholder="مثال: 20">')}
+   ${fld('المبلغ الثابت شهريًا','<input name="no_monthly" type="number" min="0" step="any">')}
+   </div></div></div></div>
    ${fld('ملاحظات',`<textarea name="notes" rows="2">${esc(c.notes)}</textarea>`,'full')}
    <div class="full">${picker('photo','صورة السيارة',c.photo)}</div></div>`,
-  {wide:1,onSave:async d=>{
+  {wide:1,onReady:f=>{const sel=f.querySelector('[name=own]'),ob=f.querySelector('#ownBox'),osel=f.querySelector('[name=ownerId]'),box=f.querySelector('#newOw');
+    const upd=()=>{const oth=sel.value==='other';ob.style.display=oth?'block':'none';box.style.display=(oth&&osel.value==='__new')?'block':'none'};
+    sel.onchange=upd;osel.onchange=upd;upd()},
+  onSave:async d=>{
     if(db.cars.some(x=>x.id!==id&&x.plate===d.plate))return alert('رقم اللوحة مسجل لسيارة أخرى.');
+    d.own=d.own==='other'?'other':'office';
+    const no={};Object.keys(d).forEach(k=>{if(k.indexOf('no_')===0){no[k.slice(3)]=d[k];delete d[k]}});
+    if(d.ownerId==='__new'){
+      if(!(no.name||'').trim())return alert('اكتب اسم المالك الجديد.');
+      if(no.mode==='pct'&&!(num(no.pct)>0&&num(no.pct)<=100))return alert('اكتب نسبة صحيحة للمالك من 1 إلى 100.');
+      if(no.mode==='fixed'&&!(num(no.monthly)>0))return alert('اكتب المبلغ الثابت الشهري للمالك.');
+      const ow={id:uid(),name:no.name.trim(),phone:(no.phone||'').trim(),mode:no.mode||'',pct:no.pct,monthly:no.monthly,since:curMonth(),notes:'',created:todayISO()};
+      db.owners.push(ow);d.ownerId=ow.id;
+    }
+    if(d.own!=='other')d.ownerId='';
+    if(!d.ownerId)d.ownerId='';
+    const ow=getOwner(d.ownerId);d.owner=ow?ow.name:'';d.ownerPhone=ow?ow.phone:'';
     if(id)Object.assign(c,d);else{d.id=uid();db.cars.push(d)}
-    await save('cars');closeModal();render();toast('تم حفظ السيارة ✓')}});
+    await save('owners','cars');closeModal();render();toast('تم حفظ السيارة ✓')}});
 }
 function carHistory(id){
   const cs=db.contracts.filter(x=>x.carId===id),ms=db.maint.filter(x=>x.carId===id);
@@ -466,13 +494,13 @@ async function delCar(id){
 /* ============ سيارات خارجية ============ */
 const EXS=[['avail','متاحة'],['rented','مؤجرة'],['unavail','غير متاحة']];
 function vExtCars(){
-  return {head:`<div class="ph"><h2>سيارات خارجية (${db.extcars.length})</h2><div class="tools">${searchBox('بحث بالماركة / الموديل / اللوحة / المالك')}<select id="fs"><option value="">كل الحالات</option>${opt(EXS,ui.fs)}</select><button class="btn ghost" onclick="ownersList()">👤 حسابات الملاك</button><button class="btn" onclick="editExtCar()">+ إضافة سيارة</button></div></div>`,
+  return {head:`<div class="ph"><h2>سيارات خارجية (${db.extcars.length})</h2><div class="tools">${searchBox('بحث بالماركة / الموديل / اللوحة / المالك')}<select id="fs"><option value="">كل الحالات</option>${opt(EXS,ui.fs)}</select><button class="btn" onclick="editExtCar()">+ إضافة سيارة</button></div></div>`,
   list:()=>{const l=db.extcars.filter(c=>match([c.brand,c.model,c.plate,c.color,c.owner,c.ownerPhone,c.desc].join(' '))&&(!ui.fs||(c.status||'avail')===ui.fs));
    if(!l.length)return '<div class="empty">لا توجد سيارات خارجية</div>';
    return `<div class="grid cards">${l.map(c=>{const st=c.status||'avail',tg={avail:'free',rented:'rented',unavail:'maint'}[st];
     return `<div class="item"><div class="img">${c.photo?`<img src="${c.photo}" onclick="event.stopPropagation();zoom(this)">`:'🚙'}</div><div class="bd"><div style="display:flex;justify-content:space-between;align-items:center"><h4>${esc(c.brand)} ${esc(c.model)} ${esc(c.year)}</h4><span class="tag ${tg}">${(EXS.find(x=>x[0]===st)||[])[1]}</span></div>
-    <div class="row"><span>المالك</span><b>${c.ownerId&&getOwner(c.ownerId)?`<a href="#" onclick="event.preventDefault();ownerAccount('${c.ownerId}')" style="color:var(--pri)">${esc(getOwner(c.ownerId).name)}</a>`:(esc(c.owner)||'-')}</b></div><div class="row"><span>هاتف المالك</span><b dir="ltr">${esc(c.ownerPhone)||'-'}</b></div><div class="row"><span>رقم اللوحة</span><b>${esc(c.plate)||'-'}</b></div><div class="row"><span>اللون / ناقل الحركة</span><b>${esc(c.color)||'-'} / ${esc(c.gear)||'-'}</b></div><div class="row"><span>سعر اليوم للعميل</span><b class="pos">${c.rate?money(c.rate):'-'}</b></div><div class="row"><span>سعر اليوم للمالك</span><b>${c.ownerRate?money(c.ownerRate):'-'}</b></div>${c.desc?`<div class="row" style="display:block"><span>الأوصاف</span><div style="white-space:pre-wrap;margin-top:4px">${esc(c.desc)}</div></div>`:''}${c.notes?`<div class="row" style="display:block"><span>ملاحظات</span><div style="white-space:pre-wrap;margin-top:4px">${esc(c.notes)}</div></div>`:''}</div>
-    <div class="ft">${c.ownerId?`<button class="btn sm ok" onclick="ownerAccount('${c.ownerId}')">💰 حساب المالك</button>`:''}<button class="btn sm ghost" onclick="editExtCar('${c.id}')">تعديل</button><button class="btn sm bad" onclick="delExtCar('${c.id}')">حذف</button></div></div>`}).join('')}</div>`}};
+    <div class="row"><span>المالك</span><b>${esc(c.owner)||'-'}</b></div><div class="row"><span>هاتف المالك</span><b dir="ltr">${esc(c.ownerPhone)||'-'}</b></div><div class="row"><span>رقم اللوحة</span><b>${esc(c.plate)||'-'}</b></div><div class="row"><span>اللون / ناقل الحركة</span><b>${esc(c.color)||'-'} / ${esc(c.gear)||'-'}</b></div><div class="row"><span>سعر اليوم للعميل</span><b class="pos">${c.rate?money(c.rate):'-'}</b></div><div class="row"><span>سعر اليوم للمالك</span><b>${c.ownerRate?money(c.ownerRate):'-'}</b></div>${c.desc?`<div class="row" style="display:block"><span>الأوصاف</span><div style="white-space:pre-wrap;margin-top:4px">${esc(c.desc)}</div></div>`:''}${c.notes?`<div class="row" style="display:block"><span>ملاحظات</span><div style="white-space:pre-wrap;margin-top:4px">${esc(c.notes)}</div></div>`:''}</div>
+    <div class="ft"><button class="btn sm ghost" onclick="editExtCar('${c.id}')">تعديل</button><button class="btn sm bad" onclick="delExtCar('${c.id}')">حذف</button></div></div>`}).join('')}</div>`}};
 }
 function editExtCar(id){
   const c=id?db.extcars.find(x=>x.id===id):{};
@@ -485,35 +513,17 @@ function editExtCar(id){
    ${fld('ناقل الحركة',`<select name="gear">${opt(['أوتوماتيك','يدوي'],c.gear)}</select>`)}
    ${fld('نوع الوقود',`<select name="fuelType">${opt(['بنزين','سولار','غاز','كهرباء','هجين'],c.fuelType)}</select>`)}
    ${fld('عدد المقاعد',`<input name="seats" type="number" value="${esc(c.seats||5)}">`)}
-   ${fld('المالك',`<select name="ownerId"><option value="">— بدون مالك —</option>${(db.owners||[]).map(o=>`<option value="${o.id}" ${o.id===c.ownerId?'selected':''}>${esc(o.name)}${o.phone?' — '+esc(o.phone):''}</option>`).join('')}<option value="__new" ${(!c.ownerId&&(c.owner||c.ownerPhone))?'selected':''}>➕ مالك جديد</option></select>`)}
-   <div class="fld"><label>&nbsp;</label><button type="button" class="btn ghost sm" onclick="editOwner()">+ مالك جديد ببياناته</button></div>
-   <div class="full" id="newOw" style="display:none;border:1px dashed var(--pri);border-radius:10px;padding:10px"><div style="font-weight:700;margin-bottom:8px">بيانات المالك الجديد</div><div class="fg">
-   ${fld('اسم المالك *','<input name="no_name">')}
-   ${fld('هاتف المالك','<input name="no_phone" dir="ltr">')}
-   ${fld('طريقة الحساب',`<select name="no_mode">${opt(OMODE,'')}</select>`)}
-   ${fld('النسبة %','<input name="no_pct" type="number" min="0" max="100" step="any" placeholder="مثال: 20">')}
-   ${fld('المبلغ الثابت شهريًا','<input name="no_monthly" type="number" min="0" step="any">')}
-   </div></div>
+   ${fld('اسم المالك',`<input name="owner" value="${esc(c.owner)}">`)}
+   ${fld('هاتف المالك',`<input name="ownerPhone" dir="ltr" value="${esc(c.ownerPhone)}">`)}
    ${fld('سعر اليوم للعميل',`<input name="rate" type="number" min="0" step="any" value="${esc(c.rate)}">`)}
    ${fld('سعر اليوم للمالك',`<input name="ownerRate" type="number" min="0" step="any" value="${esc(c.ownerRate)}">`)}
    ${fld('الحالة',`<select name="status">${opt(EXS,c.status||'avail')}</select>`)}
    ${fld('الأوصاف (المواصفات)',`<textarea name="desc" rows="3" placeholder="مثال: فبريكا، فتحة سقف، كاميرا، 7 راكب...">${esc(c.desc)}</textarea>`,'full')}
    ${fld('ملاحظات',`<textarea name="notes" rows="2">${esc(c.notes)}</textarea>`,'full')}
    <div class="full">${picker('photo','صورة السيارة',c.photo)}</div></div>`,
-  {wide:1,onReady:f=>{const sel=f.querySelector('[name=ownerId]'),box=f.querySelector('#newOw');const upd=()=>{box.style.display=sel.value==='__new'?'block':'none'};sel.onchange=upd;upd()},
-  onSave:async d=>{
-    const no={};Object.keys(d).forEach(k=>{if(k.indexOf('no_')===0){no[k.slice(3)]=d[k];delete d[k]}});
-    if(d.ownerId==='__new'){
-      if(!(no.name||'').trim())return alert('اكتب اسم المالك الجديد.');
-      if(no.mode==='pct'&&!(num(no.pct)>0&&num(no.pct)<=100))return alert('اكتب نسبة صحيحة للمالك من 1 إلى 100.');
-      if(no.mode==='fixed'&&!(num(no.monthly)>0))return alert('اكتب المبلغ الثابت الشهري للمالك.');
-      const ow={id:uid(),name:no.name.trim(),phone:(no.phone||'').trim(),mode:no.mode||'',pct:no.pct,monthly:no.monthly,since:curMonth(),notes:'',created:todayISO()};
-      db.owners.push(ow);d.ownerId=ow.id;
-    }
-    if(!d.ownerId)d.ownerId='';
-    const ow=getOwner(d.ownerId);d.owner=ow?ow.name:'';d.ownerPhone=ow?ow.phone:'';
+  {wide:1,onSave:async d=>{
     if(id)Object.assign(c,d);else{d.id=uid();db.extcars.push(d)}
-    await save('owners','extcars');closeModal();render();toast('تم الحفظ ✓')}});
+    await save('extcars');closeModal();render();toast('تم الحفظ ✓')}});
 }
 async function delExtCar(id){
   if(!confirm('حذف هذه السيارة نهائيًا؟'))return;
@@ -524,7 +534,7 @@ async function delExtCar(id){
 /* ============ الملاك (سيارات خارجية) ============ */
 const ownerUI={from:'',to:''};
 const getOwner=id=>(db.owners||[]).find(x=>x.id===id);
-const ownerCars=id=>(db.extcars||[]).filter(c=>c.ownerId===id);
+const ownerCars=id=>(db.cars||[]).filter(c=>c.ownerId===id);
 const ownerCarIds=id=>new Set(ownerCars(id).map(c=>c.id));
 const omode=o=>(o&&o.mode)||'';
 const OMODE=[['','غير محدد'],['pct','نسبة من الإيجار'],['fixed','مبلغ ثابت شهريًا']];
@@ -619,17 +629,6 @@ async function delOwnerPayment(oid,pid){
   if(!confirm('حذف هذه الدفعة؟'))return;
   db.ownerPayments=(db.ownerPayments||[]).filter(p=>p.id!==pid);
   await save('ownerPayments');ownerAccount(oid);
-}
-async function migrateOwners(){
-  let ch=false;
-  (db.extcars||[]).forEach(c=>{
-    if(c.ownerId||!(c.owner||'').trim())return;
-    const nm=c.owner.trim(),ph=(c.ownerPhone||'').trim();
-    let o=db.owners.find(x=>x.name===nm&&(x.phone||'')===ph);
-    if(!o){o={id:uid(),name:nm,phone:ph,mode:'',pct:'',monthly:'',since:curMonth(),notes:'',created:todayISO()};db.owners.push(o)}
-    c.ownerId=o.id;ch=true;
-  });
-  if(ch)await save('owners','extcars');
 }
 function printOwnerStatement(id){
   const d=ownerLedger(id),o=d.o,s=db.settings;
@@ -869,7 +868,7 @@ function vFinance(){
    <div class="card" style="margin-top:14px"><h3>تفاصيل الحركات (${all.length})</h3>${all.length?`<div class="tw" style="border:0"><table><tr><th>التاريخ</th><th>البيان</th><th>التفاصيل</th><th>إيراد</th><th>مصروف</th><th></th></tr>${all.map(x=>`<tr><td>${x.date}</td><td>${esc(x.title)}</td><td class="wrap">${esc(x.sub)}</td><td class="pos">${x.t==='in'?money(x.amount):''}</td><td class="neg">${x.t==='out'?money(x.amount):''}</td><td>${x.expId?`<button class="btn sm bad" onclick="delExpense('${x.expId}')">🗑</button>`:''}</td></tr>`).join('')}</table></div>`:'<div class="empty">لا توجد حركات في هذه الفترة</div>'}</div>`}};
 }
 function editExpense(){
-  modal('إضافة مصروف',`<div class="fg">${fld('التاريخ *',`<input type="date" name="date" required value="${todayISO()}">`)}${fld('النوع',`<select name="cat">${opt(EXPCATS)}</select>`)}${fld('المبلغ *',`<input type="number" step="any" min="0.01" name="amount" required>`)}${fld('مرتبط بسيارة (اختياري)',`<select name="carId"><option value="">— عام —</option>${opt(db.cars.map(c=>[c.id,`${c.brand} ${c.model} - ${c.plate}`]))}${(db.extcars||[]).length?`<optgroup label="سيارات خارجية">${opt(db.extcars.map(c=>[c.id,`${c.brand} ${c.model} - ${c.plate||'بدون لوحة'}`]))}</optgroup>`:''}</select>`)}${fld('ملاحظة',`<input name="note">`,'full')}</div>`,
+  modal('إضافة مصروف',`<div class="fg">${fld('التاريخ *',`<input type="date" name="date" required value="${todayISO()}">`)}${fld('النوع',`<select name="cat">${opt(EXPCATS)}</select>`)}${fld('المبلغ *',`<input type="number" step="any" min="0.01" name="amount" required>`)}${fld('مرتبط بسيارة (اختياري)',`<select name="carId"><option value="">— عام —</option>${opt(db.cars.map(c=>[c.id,`${c.brand} ${c.model} - ${c.plate}`]))}</select>`)}${fld('ملاحظة',`<input name="note">`,'full')}</div>`,
   {onSave:async d=>{d.id=uid();db.expenses.push(d);await save('expenses');closeModal();render();toast('تم تسجيل المصروف ✓')}});
 }
 async function delExpense(id){if(!confirm('حذف هذا المصروف؟'))return;db.expenses=db.expenses.filter(e=>e.id!==id);await save('expenses');render()}
