@@ -94,6 +94,52 @@ function buildNewContracts(data, seen) {
   }));
 }
 
+const isOil = t => /زيت/.test(String(t || ''));
+
+/** Latest oil-change record per car that carries a next odometer. */
+function oilNextByCar(data) {
+  const out = {};
+  for (const m of (data.maint || [])) {
+    if (!isOil(m.type) || !(num(m.nextKm) > 0)) continue;
+    const cur = out[m.carId];
+    if (!cur || String(m.date || '') > String(cur.date || '')) out[m.carId] = m;
+  }
+  return out;
+}
+
+/** Oil change 1,000 km before the next change, plus license and insurance one month before expiry. */
+function buildUpkeep(data, sent) {
+  const h = helpers(data);
+  const jobs = [];
+  const oil = oilNextByCar(data);
+  const add = (tag, title, body) => { if (!sent.includes(tag)) jobs.push({ tag, title, body, url: './' }); };
+  const nf = n => Number(n || 0).toLocaleString('en-US');
+  for (const c of (data.cars || [])) {
+    const label = h.car(c.id) + (c.plate ? ' (' + c.plate + ')' : '');
+    const o = oil[c.id];
+    if (o) {
+      const km = num(c.km), next = num(o.nextKm), left = next - km;
+      if (km > 0 && left <= 1000) {
+        add('oil-' + c.id + '-' + next,
+          left <= 0 ? 'تغيير الزيت فات ميعاده' : 'تغيير الزيت قرب',
+          label + ' — العداد ' + nf(km) + ' كم، والتغيير عند ' + nf(next) + ' كم' +
+          (left <= 0 ? ' (فات ' + nf(Math.abs(left)) + ' كم)' : ' (فاضل ' + nf(left) + ' كم)'));
+      }
+    }
+    for (const pair of [['licenseExpiry', 'رخصة السيارة'], ['insuranceExpiry', 'التأمين']]) {
+      const k = pair[0], name = pair[1], d = c[k];
+      if (!d) continue;
+      const left = diffDays(today, d);
+      if (left <= 30) {
+        add('exp-' + c.id + '-' + k + '-' + d,
+          name + (left < 0 ? ' انتهت' : ' قربت تنتهي'),
+          label + ' — ' + (left < 0 ? 'انتهت في ' : 'تنتهي في ') + d + (left >= 0 ? ' (فاضل ' + left + ' يوم)' : ''));
+      }
+    }
+  }
+  return jobs;
+}
+
 async function sendOne(sub, payload, vapid) {
   try {
     const res = await webpush.sendNotification(
@@ -122,6 +168,7 @@ const main = async () => {
     if (!subs.length && !DRY) continue;
     const state = data.pushstate && typeof data.pushstate === 'object' ? data.pushstate : {};
     const seen = Array.isArray(state.seen) ? state.seen : [];
+    const sentTags = Array.isArray(state.sent) ? state.sent : [];
     const jobs = [];
 
     if (TEST) {
@@ -130,6 +177,7 @@ const main = async () => {
       const daily = buildDaily(data);
       if (daily && hour >= 7 && state.lastDaily !== today) jobs.push(daily);
       for (const n of buildNewContracts(data, seen)) jobs.push(n.payload);
+      if (hour >= 8) for (const j of buildUpkeep(data, sentTags)) jobs.push(j);
     }
 
     if (!jobs.length) { console.log('user ' + u.user_id + ': no notifications due'); continue; }
@@ -149,9 +197,11 @@ const main = async () => {
     }
 
     if (!TEST) {
+      const upkeepTags = jobs.filter(j => j.tag && (j.tag.indexOf('oil-') === 0 || j.tag.indexOf('exp-') === 0)).map(j => j.tag);
       const newState = {
         lastDaily: jobs.some(j => j.tag === 'daily-' + today) ? today : (state.lastDaily || null),
         seen: [...new Set([...seen, ...(data.contracts || []).filter(c => !c.demo && c.created === today).map(c => c.id)])].slice(-200),
+        sent: [...new Set([...sentTags, ...upkeepTags])].slice(-400),
         updatedAt: new Date().toISOString(),
       };
       await rpc('mark', { user_id: u.user_id, state: newState, dead: [...new Set(dead)] });
