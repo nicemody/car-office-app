@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Cache-Control" content="no-cache, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta name="build" content="20261212b">
+<meta http-equiv="Cache-Control" content="no-cache, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta name="build" content="20261212c">
 <script>try{fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/name="build" content="([^"]+)"/),c=document.querySelector('meta[name=build]');if(m&&c&&m[1]!==c.content&&!/[?&]v=/.test(location.search))location.replace(location.pathname+"?v="+m[1])}).catch(function(){})}catch(e){}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>برنامج إدارة مكتب تأجير السيارات</title>
@@ -286,8 +286,8 @@ function alerts(){
     if(c.end<t)a.push(['bad',`عقد #${c.no} (${clientName(c.clientId)}) تأخر عن موعد التسليم ${diffDays(c.end,t)} يوم`]);
     else if(c.end<=addDays(t,1))a.push(['warn',`عقد #${c.no} ينتهي ${c.end===t?'اليوم':'غدًا'} — ${carName(c.carId)}`]);
   });
-  db.cars.forEach(c=>[['insuranceExpiry','التأمين'],['licenseExpiry','رخصة السيارة']].forEach(([k,l])=>{
-    if(c[k]&&c[k]<=soon)a.push([c[k]<t?'bad':'warn',`${l} الخاص بـ ${carName(c.id)} ${c[k]<t?'منتهٍ منذ':'ينتهي في'} ${c[k]}`])}));
+  db.cars.forEach(c=>[['insuranceExpiry','التأمين','منتهٍ منذ','ينتهي في'],['licenseExpiry','رخصة السيارة','منتهية منذ','تنتهي في']].forEach(([k,l,past,fut])=>{
+    if(c[k]&&c[k]<=minusMonth(t))a.push([c[k]<t?'bad':'warn',`${l} الخاص بـ ${carName(c.id)} ${c[k]<t?past:fut} ${c[k]}`])}));
   db.clients.forEach(c=>{if(c.licenseExpiry&&c.licenseExpiry<=soon)a.push([c.licenseExpiry<t?'bad':'warn',`رخصة قيادة العميل ${c.name} ${c.licenseExpiry<t?'منتهية':'تنتهي'} بتاريخ ${c.licenseExpiry}`])});
   db.cars.forEach(c=>{const o=oilLast(c.id);if(!o||!o.nextKm)return;const k=num(c.km),nx=num(o.nextKm),left=nx-k;
     if(left<=1000)a.push([left<=0?'bad':'warn',left<=0?`موعد تغيير زيت ${carName(c.id)} فات — العداد ${kmFmt(k)} كم والتغيير كان عند ${kmFmt(nx)} كم`:`تغيير زيت ${carName(c.id)} قرب — فاضل ${kmFmt(Math.max(0,left))} كم (العداد ${kmFmt(k)} / التغيير عند ${kmFmt(nx)} كم)`])});
@@ -421,6 +421,14 @@ async function delClient(id){
 
 /* ============ بيانات الكارت ============ */
 const kmFmt=n=>Number(n||0).toLocaleString('en-US');
+/* نفس اليوم من الشهر اللي فات، ولو اليوم مش موجود في الشهر (29/30/31) ناخده آخر يوم فيه */
+function minusMonth(iso){
+  const p=String(iso||'').split('-').map(Number);
+  if(p.length!==3||!p[0]||!p[1]||!p[2])return iso;
+  const y=p[1]===1?p[0]-1:p[0],m=p[1]===1?12:p[1]-1;
+  const last=new Date(Date.UTC(y,m,0)).getUTCDate();
+  return y+'-'+String(m).padStart(2,'0')+'-'+String(Math.min(p[2],last)).padStart(2,'0');
+}
 function oilLast(carId){
   const recs=(db.maint||[]).filter(m=>m.carId===carId&&/زيت/.test(m.type||'')&&num(m.nextKm)>0);
   if(!recs.length)return null;
@@ -428,8 +436,9 @@ function oilLast(carId){
   return recs[0];
 }
 function carCardRows(c){
-  const t=todayISO(),soon=addDays(t,30),R=[];
+  const t=todayISO(),R=[];
   const add=(l,v)=>{if(v!==undefined&&v!==null&&String(v).trim()!=='')R.push(`<div class="row"><span>${l}</span><b>${v}</b></div>`)};
+  add('نوع الملكية',own(c)==='other'?'👤 سيارات ملك الغير':'🏢 سيارات المكتب');
   add('رقم اللوحة',esc(c.plate));
   add('اللون / ناقل الحركة',[esc(c.color),esc(c.gear)].filter(x=>x&&x!=='-').join(' / '));
   add('نوع الوقود',esc(c.fuelType));
@@ -437,7 +446,7 @@ function carCardRows(c){
   add('رقم الشاسيه',esc(c.vin));
   add('العداد',kmFmt(c.km)+' كم');
   if(own(c)==='other')R.push(`<div class="row"><span>المالك</span><b>${c.ownerId&&getOwner(c.ownerId)?`<a href="#" onclick="event.preventDefault();ownerAccount('${c.ownerId}')" style="color:var(--pri)">${esc(getOwner(c.ownerId).name)}</a>`:'<span style="color:var(--bad)">غير محدد</span>'}</b></div>`);
-  [['insuranceExpiry','انتهاء التأمين'],['licenseExpiry','انتهاء الرخصة']].forEach(([k,l])=>{if(c[k]){const w=c[k]<=soon;R.push(`<div class="row"${w?' style="color:var(--bad)"':''}><span>${w?'⚠ ':''}${l}</span><b${w?' style="color:var(--bad)"':''}>${c[k]}</b></div>`)}});
+  [['insuranceExpiry','انتهاء التأمين'],['licenseExpiry','انتهاء الرخصة']].forEach(([k,l])=>{if(c[k]){const w=c[k]<=minusMonth(t);R.push(`<div class="row"${w?' style="color:var(--bad)"':''}><span>${w?'⚠ ':''}${l}</span><b${w?' style="color:var(--bad)"':''}>${c[k]}</b></div>`)}});
   const o=own(c)==='office'?oilLast(c.id):null;
   if(o&&o.nextKm){const k=num(c.km),nx=num(o.nextKm),left=nx-k;const col=left<=0?'var(--bad)':left<=1000?'var(--warn)':'';
     R.push(`<div class="row"${col?' style="color:'+col+'"':''}><span>تغيير الزيت عند</span><b>${kmFmt(nx)} كم${left<=1000?' — فاضل '+kmFmt(Math.max(0,left))+' كم':''}</b></div>`)}
