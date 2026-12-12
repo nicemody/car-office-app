@@ -21,6 +21,14 @@ const today = dayFmt.format(new Date());
 const hour = Number(hourFmt.format(new Date()));
 const addDays = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const diffDays = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 86400000);
+/** Same day one calendar month earlier, clamped to the last day of a shorter month. */
+const minusMonth = (iso) => {
+  const p = String(iso || '').split('-').map(Number);
+  if (p.length !== 3 || !p[0] || !p[1] || !p[2]) return iso;
+  const y = p[1] === 1 ? p[0] - 1 : p[0], m = p[1] === 1 ? 12 : p[1] - 1;
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return y + '-' + String(m).padStart(2, '0') + '-' + String(Math.min(p[2], last)).padStart(2, '0');
+};
 const tomorrow = addDays(today, 1);
 
 const num = v => Number(v) || 0;
@@ -126,13 +134,13 @@ function buildUpkeep(data, sent) {
           (left <= 0 ? ' (فات ' + nf(Math.abs(left)) + ' كم)' : ' (فاضل ' + nf(left) + ' كم)'));
       }
     }
-    for (const pair of [['licenseExpiry', 'رخصة السيارة'], ['insuranceExpiry', 'التأمين']]) {
+    for (const pair of [['licenseExpiry', 'رخصة السيارة', 'قربت تنتهي', 'انتهت'], ['insuranceExpiry', 'التأمين', 'قرب ينتهي', 'انتهى']]) {
       const k = pair[0], name = pair[1], d = c[k];
       if (!d) continue;
       const left = diffDays(today, d);
-      if (left <= 30) {
+      if (today >= minusMonth(d)) {
         add('exp-' + c.id + '-' + k + '-' + d,
-          name + (left < 0 ? ' انتهت' : ' قربت تنتهي'),
+          name + ' ' + (left < 0 ? pair[3] : pair[2]),
           label + ' — ' + (left < 0 ? 'انتهت في ' : 'تنتهي في ') + d + (left >= 0 ? ' (فاضل ' + left + ' يوم)' : ''));
       }
     }
