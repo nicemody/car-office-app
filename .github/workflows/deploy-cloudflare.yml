@@ -25,6 +25,7 @@ jobs:
           mkdir -p dist
           cp index.html sw.js icon-192.png icon-512.png dist/
           cp alkamal.apk dist/
+          base64 --decode smartprog1.apk.b64 > dist/smartprog1.apk
       - name: Publish to Cloudflare Pages
         env:
           CLOUDFLARE_ACCOUNT_ID: 07b8c5e9168a81b29f96e8edf73338ac
