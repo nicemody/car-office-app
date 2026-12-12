@@ -362,7 +362,7 @@ function vDash(){
   const nb=db.settings.lastBackup?diffDays(db.settings.lastBackup.slice(0,10),t):null;
   const hasData=db.clients.length+db.cars.length+db.contracts.length>0;
   const hasDemo=[...db.clients,...db.cars].some(x=>x.demo);
-  const demoBanner=!hasData?`<div class="banner" style="background:#eff6ff;border-color:#bfdbfe"><span>👋 البرنامج فارغ. هل تريد تجربته ببيانات وصور تجريبية (عملاء، سيارات، عقود، صيانة، مصروفات)؟ يمكنك حذفها لاحقًا بضغطة واحدة.</span><button class="btn sm" onclick="loadDemo()">تحميل بيانات تجريبية</button></div>`:(hasDemo?`<div class="banner" style="background:#eff6ff;border-color:#bfdbfe"><span>ℹ️ توجد بيانات تجريبية في البرنامج حاليًا.</span><button class="btn sm bad" onclick="removeDemo()">حذف البيانات التجريبية</button></div>`:'');
+  const demoBanner=(hasDemo?`<div class="banner" style="background:#eff6ff;border-color:#bfdbfe"><span>ℹ️ توجد بيانات تجريبية في البرنامج حاليًا.</span><button class="btn sm bad" onclick="removeDemo()">حذف البيانات التجريبية</button></div>`:'');
   const banner=demoBanner+(hasData&&(nb===null||nb>7)?`<div class="banner"><span>⚠️ ${nb===null?'لم تقم بأخذ نسخة احتياطية بعد':'آخر نسخة احتياطية منذ '+nb+' يوم'} — احفظ نسخة من بياناتك لتفادي فقدانها.</span><button class="btn sm warn" onclick="exportAll()">تصدير الآن</button></div>`:'');
   return {head:`<div class="ph"><h2>الشاشة الرئيسية</h2><div class="tools"><button class="btn" onclick="editContract()">+ عقد جديد</button><button class="btn ghost" onclick="editClient()">+ عميل</button><button class="btn ghost" onclick="editCar()">+ سيارة</button></div></div>`,
   list:()=>`${banner}
@@ -426,7 +426,7 @@ function vCars(){
    return bar+`<div class="grid cards">${l.map(c=>{const s=carStatus(c);
     const exp=[['insuranceExpiry','التأمين'],['licenseExpiry','الرخصة']].filter(([k])=>c[k]&&c[k]<=addDays(t,30)).map(([k,l])=>`<div class="row" style="color:var(--bad)"><span>⚠ ${l}</span><b style="color:var(--bad)">${c[k]}</b></div>`).join('');
     return `<div class="item"><div class="img">${c.photo?`<img src="${c.photo}" onclick="event.stopPropagation();zoom(this)">`:'🚗'}</div><div class="bd"><div style="display:flex;justify-content:space-between;align-items:center"><h4>${esc(c.brand)} ${esc(c.model)} ${esc(c.year)}</h4><span class="tag ${s}">${CS[s]}</span></div>
-    <div class="row"><span>رقم اللوحة</span><b>${esc(c.plate)}</b></div><div class="row"><span>اللون / ناقل الحركة</span><b>${esc(c.color)||'-'} / ${esc(c.gear)||'-'}</b></div>${own(c)==='other'?`<div class="row"><span>المالك</span><b>${c.ownerId&&getOwner(c.ownerId)?`<a href="#" onclick="event.preventDefault();ownerAccount('${c.ownerId}')" style="color:var(--pri)">${esc(getOwner(c.ownerId).name)}</a>`:'<span style="color:var(--bad)">غير محدد</span>'}</b></div>`:''}<div class="row"><span>العداد</span><b>${Number(c.km||0).toLocaleString('en-US')} كم</b></div><div class="row"><span>سعر الإيجار اليومي</span><b class="pos">${money(c.rate)}</b></div>${exp}</div>
+    <div class="row"><span>رقم اللوحة</span><b>${esc(c.plate)}</b></div><div class="row"><span>اللون / ناقل الحركة</span><b>${esc(c.color)||'-'} / ${esc(c.gear)||'-'}</b></div>${own(c)==='other'?`<div class="row"><span>المالك</span><b>${c.ownerId&&getOwner(c.ownerId)?`<a href="#" onclick="event.preventDefault();ownerAccount('${c.ownerId}')" style="color:var(--pri)">${esc(getOwner(c.ownerId).name)}</a>`:'<span style="color:var(--bad)">غير محدد</span>'}</b></div>`:''}<div class="row"><span>العداد</span><b>${Number(c.km||0).toLocaleString('en-US')} كم</b></div>${exp}</div>
     <div class="ft">${own(c)==='other'&&c.ownerId?`<button class="btn sm ok" onclick="ownerAccount('${c.ownerId}')">💰 حساب المالك</button>`:''}<button class="btn sm" onclick="editContract(null,null,'${c.id}')">تأجير</button><button class="btn sm ghost" onclick="carHistory('${c.id}')">السجل</button><button class="btn sm ghost" onclick="editCar('${c.id}')">تعديل</button><button class="btn sm bad" onclick="delCar('${c.id}')">حذف</button></div></div>`}).join('')}</div>`}};
 }
 function editCar(id){
@@ -442,7 +442,6 @@ function editCar(id){
    ${fld('ناقل الحركة',`<select name="gear">${opt(['أوتوماتيك','يدوي'],c.gear)}</select>`)}
    ${fld('عدد المقاعد',`<input name="seats" type="number" value="${esc(c.seats||5)}">`)}
    ${fld('قراءة العداد (كم)',`<input name="km" type="number" min="0" value="${esc(c.km)}">`)}
-   ${fld('سعر الإيجار اليومي *',`<input name="rate" type="number" min="0" step="any" required value="${esc(c.rate)}">`)}
    ${fld('انتهاء التأمين',`<input name="insuranceExpiry" type="date" value="${esc(c.insuranceExpiry)}">`)}
    ${fld('انتهاء رخصة السيارة',`<input name="licenseExpiry" type="date" value="${esc(c.licenseExpiry)}">`)}
    ${fld('نوع الملكية',`<select name="own">${opt([['office','🏢 سيارات المكتب'],['other','👤 سيارات ملك الغير']],own(c))}</select>`)}
@@ -660,7 +659,7 @@ function editContract(id,clientId,carId){
   if(!db.clients.length)return alert('أضف عميلًا أولًا من قسم العملاء.')||go('clients');
   if(!db.cars.length&&!db.extcars.length)return alert('أضف سيارة أولًا من قسم السيارات.')||go('cars');
   const isNew=!id,c=id?db.contracts.find(x=>x.id===id):{start:todayISO(),end:addDays(todayISO(),1),discount:0,deposit:0,fuel:'ممتلئ',clientId:clientId||'',carId:carId||''};
-  const car0=getCar(c.carId);if(isNew&&car0){c.rate=car0.rate;c.startKm=car0.km}
+  const car0=getCar(c.carId);if(isNew&&car0){c.startKm=car0.km}
   const cOpts=db.clients.map(x=>[x.id,x.name+(x.blocked?' ⚠':'')+' — '+x.phone]);
   const isExt=x=>db.extcars.some(e=>e.id===x.id);
   const lbl=x=>`${x.brand} ${x.model}${x.year?' '+x.year:''} - ${x.plate||'بدون لوحة'} (${isExt(x)&&carStatus(x)==='maint'?'غير متاحة':CS[carStatus(x)]})`;
@@ -710,7 +709,7 @@ function editContract(id,clientId,carId){
     f.querySelector('#xOld').onclick=()=>{xnew=false;fillCars()};f.querySelector('#xNew').onclick=()=>{xnew=true;f.carId.value='';fillCars();const b=f.querySelector('#newBox');if(b.scrollIntoView)b.scrollIntoView({block:'nearest'})};
     const nr=f.querySelector('[name=nx_rate]');if(nr)nr.addEventListener('input',()=>{f.rate.value=nr.value;upd()});
     f.querySelector('#carQ').oninput=fillCars;fillCars();
-    f.carId.onchange=()=>{const x=getCar(f.carId.value);if(x){f.rate.value=x.rate||0;if(!isExt(x))f.startKm.value=x.km||''}upd()};
+    f.carId.onchange=()=>{const x=getCar(f.carId.value);if(x&&!isExt(x))f.startKm.value=x.km||'';upd()};
     f.addEventListener('input',upd);upd()},
   onSave:async d=>{
     const nx={};Object.keys(d).forEach(k=>{if(k.indexOf('nx_')===0){nx[k.slice(3)]=d[k];delete d[k]}});
@@ -892,7 +891,7 @@ function vSettings(){
   <p style="margin-bottom:12px">آخر نسخة احتياطية: <b>${s.lastBackup?new Date(s.lastBackup).toLocaleString('ar-EG'):'لم يتم بعد'}</b></p>
   <div class="tools"><button class="btn" onclick="exportAll()">⬇️ تصدير كل البيانات</button><button class="btn ghost" onclick="$('#importFile').click()">⬆️ استيراد من ملف</button></div>
   <hr style="margin:18px 0;border:0;border-top:1px solid var(--bd)"><h3>إشعارات الموبايل</h3><p style="color:var(--mut);margin-bottom:8px;line-height:1.8">${PUSH.status().txt}</p><p style="color:var(--mut);margin-bottom:12px;line-height:1.8">إشعار واحد الصبح الساعة ٧ فيه العقود اللي بتخلص النهارده أو بكرة والمستحقات، وإشعار فورًا لما يتسجل عقد جديد. بيشتغل والبرنامج مقفول، بشرط تفتح البرنامج من كروم أو من الأيقونة المضافة من كروم، مش من ملف الـ APK.</p><div class="tools"><button type="button" class="btn" onclick="PUSH.enable()">🔔 تشغيل الإشعارات</button><button type="button" class="btn ghost" onclick="PUSH.disable()">إيقاف الإشعارات</button></div>
-  <hr style="margin:18px 0;border:0;border-top:1px solid var(--bd)"><h3>بيانات تجريبية</h3><p style="color:var(--mut);margin-bottom:12px;line-height:1.8">أضف عملاء وسيارات وعقودًا وصيانة ومصروفات بصور تجريبية لتجربة البرنامج، ثم احذفها دون المساس ببياناتك الحقيقية.</p><div class="tools"><button class="btn ok" onclick="loadDemo()">➕ إضافة بيانات تجريبية</button><button class="btn ghost" onclick="removeDemo()">🧹 حذف البيانات التجريبية فقط</button></div>
+  ${[...db.clients,...db.cars].some(x=>x.demo)?`<hr style="margin:18px 0;border:0;border-top:1px solid var(--bd)"><h3>بيانات تجريبية</h3><p style="color:var(--mut);margin-bottom:12px;line-height:1.8">فيه بيانات تجريبية في البرنامج. تقدر تحذفها من هنا، وبياناتك الحقيقية مش هتتأثر.</p><div class="tools"><button class="btn ghost" onclick="removeDemo()">🧹 حذف البيانات التجريبية فقط</button></div>`:''}
   <hr style="margin:18px 0;border:0;border-top:1px solid var(--bd)"><h3>منطقة الخطر</h3><button class="btn bad" onclick="wipeAll()">🗑 مسح كل البيانات</button></div></div>`};
 }
 document.addEventListener('submit',async e=>{if(e.target.id!=='sf')return;e.preventDefault();const d=collect(e.target);d.nextNo=parseInt(d.nextNo)||db.settings.nextNo;Object.assign(db.settings,d);await save('settings');render();toast('تم حفظ الإعدادات ✓')});
