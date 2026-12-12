@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Cache-Control" content="no-cache, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta name="build" content="20261212a">
+<meta http-equiv="Cache-Control" content="no-cache, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta name="build" content="20261212b">
 <script>try{fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/name="build" content="([^"]+)"/),c=document.querySelector('meta[name=build]');if(m&&c&&m[1]!==c.content&&!/[?&]v=/.test(location.search))location.replace(location.pathname+"?v="+m[1])}).catch(function(){})}catch(e){}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>برنامج إدارة مكتب تأجير السيارات</title>
@@ -289,6 +289,8 @@ function alerts(){
   db.cars.forEach(c=>[['insuranceExpiry','التأمين'],['licenseExpiry','رخصة السيارة']].forEach(([k,l])=>{
     if(c[k]&&c[k]<=soon)a.push([c[k]<t?'bad':'warn',`${l} الخاص بـ ${carName(c.id)} ${c[k]<t?'منتهٍ منذ':'ينتهي في'} ${c[k]}`])}));
   db.clients.forEach(c=>{if(c.licenseExpiry&&c.licenseExpiry<=soon)a.push([c.licenseExpiry<t?'bad':'warn',`رخصة قيادة العميل ${c.name} ${c.licenseExpiry<t?'منتهية':'تنتهي'} بتاريخ ${c.licenseExpiry}`])});
+  db.cars.forEach(c=>{const o=oilLast(c.id);if(!o||!o.nextKm)return;const k=num(c.km),nx=num(o.nextKm),left=nx-k;
+    if(left<=1000)a.push([left<=0?'bad':'warn',left<=0?`موعد تغيير زيت ${carName(c.id)} فات — العداد ${kmFmt(k)} كم والتغيير كان عند ${kmFmt(nx)} كم`:`تغيير زيت ${carName(c.id)} قرب — فاضل ${kmFmt(Math.max(0,left))} كم (العداد ${kmFmt(k)} / التغيير عند ${kmFmt(nx)} كم)`])});
   db.maint.filter(m=>m.status==='open').forEach(m=>a.push(['info',`${carName(m.carId)} في الصيانة (${m.type})`]));
   return a;
 }
@@ -417,6 +419,32 @@ async function delClient(id){
   db.clients=db.clients.filter(c=>c.id!==id);await save('clients');render();toast('تم الحذف');
 }
 
+/* ============ بيانات الكارت ============ */
+const kmFmt=n=>Number(n||0).toLocaleString('en-US');
+function oilLast(carId){
+  const recs=(db.maint||[]).filter(m=>m.carId===carId&&/زيت/.test(m.type||'')&&num(m.nextKm)>0);
+  if(!recs.length)return null;
+  recs.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+  return recs[0];
+}
+function carCardRows(c){
+  const t=todayISO(),soon=addDays(t,30),R=[];
+  const add=(l,v)=>{if(v!==undefined&&v!==null&&String(v).trim()!=='')R.push(`<div class="row"><span>${l}</span><b>${v}</b></div>`)};
+  add('رقم اللوحة',esc(c.plate));
+  add('اللون / ناقل الحركة',[esc(c.color),esc(c.gear)].filter(x=>x&&x!=='-').join(' / '));
+  add('نوع الوقود',esc(c.fuelType));
+  add('عدد المقاعد',esc(c.seats));
+  add('رقم الشاسيه',esc(c.vin));
+  add('العداد',kmFmt(c.km)+' كم');
+  if(own(c)==='other')R.push(`<div class="row"><span>المالك</span><b>${c.ownerId&&getOwner(c.ownerId)?`<a href="#" onclick="event.preventDefault();ownerAccount('${c.ownerId}')" style="color:var(--pri)">${esc(getOwner(c.ownerId).name)}</a>`:'<span style="color:var(--bad)">غير محدد</span>'}</b></div>`);
+  [['insuranceExpiry','انتهاء التأمين'],['licenseExpiry','انتهاء الرخصة']].forEach(([k,l])=>{if(c[k]){const w=c[k]<=soon;R.push(`<div class="row"${w?' style="color:var(--bad)"':''}><span>${w?'⚠ ':''}${l}</span><b${w?' style="color:var(--bad)"':''}>${c[k]}</b></div>`)}});
+  const o=own(c)==='office'?oilLast(c.id):null;
+  if(o&&o.nextKm){const k=num(c.km),nx=num(o.nextKm),left=nx-k;const col=left<=0?'var(--bad)':left<=1000?'var(--warn)':'';
+    R.push(`<div class="row"${col?' style="color:'+col+'"':''}><span>تغيير الزيت عند</span><b>${kmFmt(nx)} كم${left<=1000?' — فاضل '+kmFmt(Math.max(0,left))+' كم':''}</b></div>`)}
+  if(c.notes)R.push(`<div class="row" style="display:block"><span>ملاحظات</span><div style="white-space:pre-wrap;margin-top:4px">${esc(c.notes)}</div></div>`);
+  return R.join('');
+}
+
 /* ============ السيارات ============ */
 function vCars(){
   return {head:`<div class="ph"><h2>السيارات (${db.cars.length})</h2><div class="tools">${searchBox('بحث بالماركة / الموديل / اللوحة')}<select id="fs"><option value="">كل الحالات</option>${opt(Object.entries(CS),ui.fs)}</select><button class="btn ghost" onclick="ownersList()">👤 حسابات الملاك</button><button class="btn" onclick="editCar()">+ إضافة سيارة</button></div></div>`,
@@ -426,9 +454,8 @@ function vCars(){
    if(!l.length)return bar+'<div class="empty">'+(ui.own==='other'?'لا توجد سيارات ملك الغير':'لا توجد سيارات')+'</div>';
    const t=todayISO();
    return bar+`<div class="grid cards">${l.map(c=>{const s=carStatus(c);
-    const exp=[['insuranceExpiry','التأمين'],['licenseExpiry','الرخصة']].filter(([k])=>c[k]&&c[k]<=addDays(t,30)).map(([k,l])=>`<div class="row" style="color:var(--bad)"><span>⚠ ${l}</span><b style="color:var(--bad)">${c[k]}</b></div>`).join('');
     return `<div class="item"><div class="bd"><div style="display:flex;justify-content:space-between;align-items:center"><h4>${esc(c.brand)} ${esc(c.model)} ${esc(c.year)}</h4><span class="tag ${s}">${CS[s]}</span></div>
-    <div class="row"><span>رقم اللوحة</span><b>${esc(c.plate)}</b></div><div class="row"><span>اللون / ناقل الحركة</span><b>${esc(c.color)||'-'} / ${esc(c.gear)||'-'}</b></div>${own(c)==='other'?`<div class="row"><span>المالك</span><b>${c.ownerId&&getOwner(c.ownerId)?`<a href="#" onclick="event.preventDefault();ownerAccount('${c.ownerId}')" style="color:var(--pri)">${esc(getOwner(c.ownerId).name)}</a>`:'<span style="color:var(--bad)">غير محدد</span>'}</b></div>`:''}<div class="row"><span>العداد</span><b>${Number(c.km||0).toLocaleString('en-US')} كم</b></div>${exp}</div>
+    ${carCardRows(c)}</div>
     <div class="img">${c.photo?`<img src="${c.photo}" onclick="event.stopPropagation();zoom(this)">`:'🚗'}</div>
     <div class="ft">${own(c)==='other'&&c.ownerId?`<button class="btn sm ok" onclick="ownerAccount('${c.ownerId}')">💰 حساب المالك</button>`:''}<button class="btn sm" onclick="editContract(null,null,'${c.id}')">تأجير</button><button class="btn sm ghost" onclick="carHistory('${c.id}')">السجل</button><button class="btn sm ghost" onclick="editCar('${c.id}')">تعديل</button><button class="btn sm bad" onclick="delCar('${c.id}')">حذف</button></div></div>`}).join('')}</div>`}};
 }
@@ -501,7 +528,7 @@ function vExtCars(){
    if(!l.length)return '<div class="empty">لا توجد سيارات خارجية</div>';
    return `<div class="grid cards">${l.map(c=>{const st=c.status||'avail',tg={avail:'free',rented:'rented',unavail:'maint'}[st];
     return `<div class="item"><div class="bd"><div style="display:flex;justify-content:space-between;align-items:center"><h4>${esc(c.brand)} ${esc(c.model)} ${esc(c.year)}</h4><span class="tag ${tg}">${(EXS.find(x=>x[0]===st)||[])[1]}</span></div>
-    <div class="row"><span>المالك</span><b>${esc(c.owner)||'-'}</b></div><div class="row"><span>هاتف المالك</span><b dir="ltr">${esc(c.ownerPhone)||'-'}</b></div><div class="row"><span>رقم اللوحة</span><b>${esc(c.plate)||'-'}</b></div><div class="row"><span>اللون / ناقل الحركة</span><b>${esc(c.color)||'-'} / ${esc(c.gear)||'-'}</b></div><div class="row"><span>سعر اليوم للعميل</span><b class="pos">${c.rate?money(c.rate):'-'}</b></div><div class="row"><span>سعر اليوم للمالك</span><b>${c.ownerRate?money(c.ownerRate):'-'}</b></div>${c.desc?`<div class="row" style="display:block"><span>الأوصاف</span><div style="white-space:pre-wrap;margin-top:4px">${esc(c.desc)}</div></div>`:''}${c.notes?`<div class="row" style="display:block"><span>ملاحظات</span><div style="white-space:pre-wrap;margin-top:4px">${esc(c.notes)}</div></div>`:''}</div>
+    <div class="row"><span>المالك</span><b>${esc(c.owner)||'-'}</b></div><div class="row"><span>هاتف المالك</span><b dir="ltr">${esc(c.ownerPhone)||'-'}</b></div><div class="row"><span>رقم اللوحة</span><b>${esc(c.plate)||'-'}</b></div><div class="row"><span>اللون / ناقل الحركة</span><b>${esc(c.color)||'-'} / ${esc(c.gear)||'-'}</b></div>${c.fuelType?`<div class="row"><span>نوع الوقود</span><b>${esc(c.fuelType)}</b></div>`:''}${c.seats?`<div class="row"><span>عدد المقاعد</span><b>${esc(c.seats)}</b></div>`:''}<div class="row"><span>سعر اليوم للعميل</span><b class="pos">${c.rate?money(c.rate):'-'}</b></div><div class="row"><span>سعر اليوم للمالك</span><b>${c.ownerRate?money(c.ownerRate):'-'}</b></div>${c.desc?`<div class="row" style="display:block"><span>الأوصاف</span><div style="white-space:pre-wrap;margin-top:4px">${esc(c.desc)}</div></div>`:''}${c.notes?`<div class="row" style="display:block"><span>ملاحظات</span><div style="white-space:pre-wrap;margin-top:4px">${esc(c.notes)}</div></div>`:''}</div>
     <div class="img">${c.photo?`<img src="${c.photo}" onclick="event.stopPropagation();zoom(this)">`:'🚙'}</div>
     <div class="ft"><button class="btn sm ghost" onclick="editExtCar('${c.id}')">تعديل</button><button class="btn sm bad" onclick="delExtCar('${c.id}')">حذف</button></div></div>`}).join('')}</div>`}};
 }
@@ -815,7 +842,7 @@ function vMaint(){
   list:()=>{const l=[...db.maint].sort((a,b)=>b.date.localeCompare(a.date)).filter(m=>match(`${carName(m.carId)} ${m.type} ${m.workshop||''} ${m.details||''}`)&&(!ui.fs||m.status===ui.fs));
    if(!l.length)return '<div class="empty">لا توجد سجلات صيانة</div>';
    const tot=l.reduce((s,m)=>s+num(m.cost),0);
-   return `<div class="tw"><table><tr><th>السيارة</th><th>النوع</th><th>تاريخ الدخول</th><th>تاريخ الخروج</th><th>الورشة</th><th>التكلفة</th><th>التفاصيل</th><th>الحالة</th><th></th></tr>${l.map(m=>`<tr><td>${esc(carName(m.carId))}</td><td>${esc(m.type)}</td><td>${m.date}</td><td>${m.endDate||(m.expected?'متوقع '+m.expected:'-')}</td><td>${esc(m.workshop)||'-'}</td><td>${money(m.cost)}</td><td class="wrap" style="min-width:160px">${esc(m.details)||'-'}</td><td>${m.status==='open'?'<span class="tag maint">جارية</span>':'<span class="tag ok">منتهية</span>'}</td>
+   return `<div class="tw"><table><tr><th>السيارة</th><th>النوع</th><th>تاريخ الدخول</th><th>تاريخ الخروج</th><th>الورشة</th><th>التكلفة</th><th>التفاصيل</th><th>الحالة</th><th></th></tr>${l.map(m=>`<tr><td>${esc(carName(m.carId))}</td><td>${esc(m.type)}${num(m.nextKm)>0?`<div style="font-size:11.5px;color:var(--mut);margin-top:3px">التغيير القادم عند ${kmFmt(m.nextKm)} كم</div>`:''}</td><td>${m.date}</td><td>${m.endDate||(m.expected?'متوقع '+m.expected:'-')}</td><td>${esc(m.workshop)||'-'}</td><td>${money(m.cost)}</td><td class="wrap" style="min-width:160px">${esc(m.details)||'-'}</td><td>${m.status==='open'?'<span class="tag maint">جارية</span>':'<span class="tag ok">منتهية</span>'}</td>
    <td><div class="acts">${m.status==='open'?`<button class="btn sm ok" onclick="finishMaint('${m.id}')">✔ إنهاء</button>`:''}<button class="btn sm ghost" onclick="editMaint('${m.id}')">✏️</button><button class="btn sm bad" onclick="delMaint('${m.id}')">🗑</button></div></td></tr>`).join('')}<tr><td colspan="5"><b>الإجمالي</b></td><td colspan="4"><b class="neg">${money(tot)}</b></td></tr></table></div>`}};
 }
 function editMaint(id){
@@ -828,10 +855,15 @@ function editMaint(id){
    ${fld('تاريخ الخروج المتوقع',`<input type="date" name="expected" value="${esc(m.expected)}">`)}
    ${fld('التكلفة',`<input type="number" step="any" min="0" name="cost" value="${esc(m.cost||0)}">`)}
    ${fld('الورشة / الفني',`<input name="workshop" value="${esc(m.workshop)}">`)}
-   ${fld('عداد السيارة (كم)',`<input type="number" name="km" value="${esc(m.km)}">`)}
+   <div class="fld"><label id="kmLbl">عداد السيارة (كم)</label><input name="km" type="number" value="${esc(m.km)}"></div>
+   <div class="fld" id="oilBox" style="display:none"><label>الكيلومتر للتغيير القادم (كم)</label><input name="nextKm" type="number" min="0" value="${esc(m.nextKm)}"></div>
    ${fld('الحالة',`<select name="status">${opt([['open','جارية'],['done','منتهية']],m.status)}</select>`)}
    ${fld('تفاصيل الصيانة / القطع المستبدلة',`<textarea name="details" rows="3">${esc(m.details)}</textarea>`,'full')}</div>`,
-  {wide:1,onSave:async d=>{
+  {wide:1,onReady:f=>{const sel=f.querySelector('[name=type]'),box=f.querySelector('#oilBox'),lb=f.querySelector('#kmLbl');
+    const upd=()=>{const oil=/زيت/.test(sel.value||'');box.style.display=oil?'':'none';lb.textContent=oil?'الكيلومتر الحالي (وقت التغيير)':'عداد السيارة (كم)'};
+    sel.onchange=upd;upd()},
+   onSave:async d=>{
+    if(/زيت/.test(d.type||'')&&num(d.nextKm)>0&&num(d.km)>0&&num(d.nextKm)<=num(d.km))return alert('الكيلومتر القادم لازم يكون أكبر من الكيلومتر الحالي.');
     if(d.status==='open'&&db.contracts.some(c=>c.carId===d.carId&&c.status==='active'&&c.start<=todayISO())&&!confirm('هذه السيارة مؤجرة حاليًا بعقد جارٍ. هل تريد إدخالها للصيانة؟'))return;
     if(d.status==='done'&&!m.endDate)d.endDate=todayISO();
     if(id)Object.assign(m,d);else{d.id=uid();db.maint.push(d)}
@@ -894,7 +926,7 @@ function vSettings(){
   <div class="card"><h3>النسخ الاحتياطي</h3><p style="color:var(--mut);margin-bottom:12px;line-height:1.8">يتم حفظ بياناتك داخل هذا المتصفح. للحفاظ عليها أو نقلها لجهاز آخر، صدّر ملفًا واحدًا يحتوي على كل البيانات والصور، ثم استورده متى احتجت.</p>
   <p style="margin-bottom:12px">آخر نسخة احتياطية: <b>${s.lastBackup?new Date(s.lastBackup).toLocaleString('ar-EG'):'لم يتم بعد'}</b></p>
   <div class="tools"><button class="btn" onclick="exportAll()">⬇️ تصدير كل البيانات</button><button class="btn ghost" onclick="$('#importFile').click()">⬆️ استيراد من ملف</button></div>
-  <hr style="margin:18px 0;border:0;border-top:1px solid var(--bd)"><h3>إشعارات الموبايل</h3><p style="color:var(--mut);margin-bottom:8px;line-height:1.8">${PUSH.status().txt}</p><p style="color:var(--mut);margin-bottom:12px;line-height:1.8">إشعار واحد الصبح الساعة ٧ فيه العقود اللي بتخلص النهارده أو بكرة والمستحقات، وإشعار فورًا لما يتسجل عقد جديد. بيشتغل والبرنامج مقفول، بشرط تفتح البرنامج من كروم أو من الأيقونة المضافة من كروم، مش من ملف الـ APK.</p><div class="tools"><button type="button" class="btn" onclick="PUSH.enable()">🔔 تشغيل الإشعارات</button><button type="button" class="btn ghost" onclick="PUSH.disable()">إيقاف الإشعارات</button></div>
+  <hr style="margin:18px 0;border:0;border-top:1px solid var(--bd)"><h3>إشعارات الموبايل</h3><p style="color:var(--mut);margin-bottom:8px;line-height:1.8">${PUSH.status().txt}</p><p style="color:var(--mut);margin-bottom:12px;line-height:1.8">إشعار واحد الصبح الساعة ٧ فيه العقود اللي بتخلص النهارده أو بكرة والمستحقات، وإشعار فورًا لما يتسجل عقد جديد، وتنبيه لما تغيير الزيت يقرب (قبل الميعاد بـ ١٠٠٠ كم)، وتنبيه قبل انتهاء رخصة السيارة أو التأمين بشهر. بيشتغل والبرنامج مقفول، بشرط تفتح البرنامج من كروم أو من الأيقونة المضافة من كروم، مش من ملف الـ APK.</p><div class="tools"><button type="button" class="btn" onclick="PUSH.enable()">🔔 تشغيل الإشعارات</button><button type="button" class="btn ghost" onclick="PUSH.disable()">إيقاف الإشعارات</button></div>
   ${[...db.clients,...db.cars].some(x=>x.demo)?`<hr style="margin:18px 0;border:0;border-top:1px solid var(--bd)"><h3>بيانات تجريبية</h3><p style="color:var(--mut);margin-bottom:12px;line-height:1.8">فيه بيانات تجريبية في البرنامج. تقدر تحذفها من هنا، وبياناتك الحقيقية مش هتتأثر.</p><div class="tools"><button class="btn ghost" onclick="removeDemo()">🧹 حذف البيانات التجريبية فقط</button></div>`:''}
   <hr style="margin:18px 0;border:0;border-top:1px solid var(--bd)"><h3>منطقة الخطر</h3><button class="btn bad" onclick="wipeAll()">🗑 مسح كل البيانات</button></div></div>`};
 }
