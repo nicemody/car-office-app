@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Cache-Control" content="no-cache, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta name="build" content="20261212c">
+<meta http-equiv="Cache-Control" content="no-cache, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta name="build" content="20261212d">
 <script>try{fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/name="build" content="([^"]+)"/),c=document.querySelector('meta[name=build]');if(m&&c&&m[1]!==c.content&&!/[?&]v=/.test(location.search))location.replace(location.pathname+"?v="+m[1])}).catch(function(){})}catch(e){}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>برنامج إدارة مكتب تأجير السيارات</title>
@@ -287,7 +287,7 @@ function alerts(){
     else if(c.end<=addDays(t,1))a.push(['warn',`عقد #${c.no} ينتهي ${c.end===t?'اليوم':'غدًا'} — ${carName(c.carId)}`]);
   });
   db.cars.forEach(c=>[['insuranceExpiry','التأمين','منتهٍ منذ','ينتهي في'],['licenseExpiry','رخصة السيارة','منتهية منذ','تنتهي في']].forEach(([k,l,past,fut])=>{
-    if(c[k]&&c[k]<=minusMonth(t))a.push([c[k]<t?'bad':'warn',`${l} الخاص بـ ${carName(c.id)} ${c[k]<t?past:fut} ${c[k]}`])}));
+    if(c[k]&&t>=minusMonth(c[k]))a.push([c[k]<t?'bad':'warn',`${l} الخاص بـ ${carName(c.id)} ${c[k]<t?past:fut} ${c[k]}`])}));
   db.clients.forEach(c=>{if(c.licenseExpiry&&c.licenseExpiry<=soon)a.push([c.licenseExpiry<t?'bad':'warn',`رخصة قيادة العميل ${c.name} ${c.licenseExpiry<t?'منتهية':'تنتهي'} بتاريخ ${c.licenseExpiry}`])});
   db.cars.forEach(c=>{const o=oilLast(c.id);if(!o||!o.nextKm)return;const k=num(c.km),nx=num(o.nextKm),left=nx-k;
     if(left<=1000)a.push([left<=0?'bad':'warn',left<=0?`موعد تغيير زيت ${carName(c.id)} فات — العداد ${kmFmt(k)} كم والتغيير كان عند ${kmFmt(nx)} كم`:`تغيير زيت ${carName(c.id)} قرب — فاضل ${kmFmt(Math.max(0,left))} كم (العداد ${kmFmt(k)} / التغيير عند ${kmFmt(nx)} كم)`])});
@@ -446,7 +446,7 @@ function carCardRows(c){
   add('رقم الشاسيه',esc(c.vin));
   add('العداد',kmFmt(c.km)+' كم');
   if(own(c)==='other')R.push(`<div class="row"><span>المالك</span><b>${c.ownerId&&getOwner(c.ownerId)?`<a href="#" onclick="event.preventDefault();ownerAccount('${c.ownerId}')" style="color:var(--pri)">${esc(getOwner(c.ownerId).name)}</a>`:'<span style="color:var(--bad)">غير محدد</span>'}</b></div>`);
-  [['insuranceExpiry','انتهاء التأمين'],['licenseExpiry','انتهاء الرخصة']].forEach(([k,l])=>{if(c[k]){const w=c[k]<=minusMonth(t);R.push(`<div class="row"${w?' style="color:var(--bad)"':''}><span>${w?'⚠ ':''}${l}</span><b${w?' style="color:var(--bad)"':''}>${c[k]}</b></div>`)}});
+  [['insuranceExpiry','انتهاء التأمين'],['licenseExpiry','انتهاء الرخصة']].forEach(([k,l])=>{if(c[k]){const w=t>=minusMonth(c[k]);R.push(`<div class="row"${w?' style="color:var(--bad)"':''}><span>${w?'⚠ ':''}${l}</span><b${w?' style="color:var(--bad)"':''}>${c[k]}</b></div>`)}});
   const o=own(c)==='office'?oilLast(c.id):null;
   if(o&&o.nextKm){const k=num(c.km),nx=num(o.nextKm),left=nx-k;const col=left<=0?'var(--bad)':left<=1000?'var(--warn)':'';
     R.push(`<div class="row"${col?' style="color:'+col+'"':''}><span>تغيير الزيت عند</span><b>${kmFmt(nx)} كم${left<=1000?' — فاضل '+kmFmt(Math.max(0,left))+' كم':''}</b></div>`)}
