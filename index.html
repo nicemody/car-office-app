@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Cache-Control" content="no-cache, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta name="build" content="20261212g">
+<meta http-equiv="Cache-Control" content="no-cache, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta name="build" content="20261212i">
 <script>try{fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/name="build" content="([^"]+)"/),c=document.querySelector('meta[name=build]');if(m&&c&&m[1]!==c.content&&!/[?&]v=/.test(location.search))location.replace(location.pathname+"?v="+m[1])}).catch(function(){})}catch(e){}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>برنامج إدارة مكتب تأجير السيارات</title>
@@ -111,6 +111,9 @@ td.wrap{white-space:normal}
 .cmini .nm{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .cmini .pl{font-size:11.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .cmini .tag{font-size:11px;padding:1px 8px}
+.card .row{color:var(--mut);font-size:13.5px;display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:7px 0;border-bottom:1px dashed var(--bd)}
+.card .row:last-child{border-bottom:0}
+.card .row b{color:var(--tx);text-align:left}
 .crow{border:1px solid var(--bd);border-radius:10px;padding:10px 12px;margin-bottom:8px;display:flex;flex-direction:column;gap:6px;background:#fff}
 .crow:last-child{margin-bottom:0}
 .cr-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -369,7 +372,7 @@ const NAV=[['dash','🏠','الرئيسية'],['clients','👥','العملاء'
 function drawSide(){
   const s=db.settings;
   $('#side').innerHTML=`<div class="brand">${s.logo?`<img src="${s.logo}">`:'<span class="lg">🚘</span>'}<span>${esc(s.office)}</span></div>`+
-   NAV.map(([k,i,l])=>`<button class="nav ${(cur===k||(cur==='cardetail'&&k==='cars'))?'act':''}" onclick="go('${k}')"><span>${i}</span>${l}</button>`).join('')+
+   NAV.map(([k,i,l])=>`<button class="nav ${(cur===k||((cur==='cardetail'||cur==='cararchive')&&k==='cars'))?'act':''}" onclick="go('${k}')"><span>${i}</span>${l}</button>`).join('')+
    `<div class="sp"></div><button class="nav" onclick="exportAll()"><span>⬇️</span>تصدير كل البيانات</button><button class="nav" onclick="$('#importFile').click()"><span>⬆️</span>استيراد بيانات</button>`;
 }
 function go(k,fromPop,filters){
@@ -544,7 +547,7 @@ function vCarDetail(){
   pays.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
   const owner=c.ownerId?getOwner(c.ownerId):null;
   const share=owner&&omode(owner)==='pct'?tot*num(owner.pct)/100:0;
-  const head=`<div class="ph"><h2>عرض تفاصيل السيارة</h2><div class="tools">${back}<button class="btn" onclick="editContract(null,null,'${c.id}')">+ عقد جديد</button>${isExt?`<button class="btn ghost" onclick="editExtCar('${c.id}')">تعديل</button><button class="btn bad" onclick="delExtCar('${c.id}')">حذف</button>`:`<button class="btn ghost" onclick="editCar('${c.id}')">تعديل</button><button class="btn bad" onclick="delCar('${c.id}')">حذف</button>`}</div></div>`;
+  const head=`<div class="ph"><h2>عرض تفاصيل السيارة</h2><div class="tools">${back}<button class="btn" onclick="editContract(null,null,'${c.id}')">+ عقد جديد</button><button class="btn ghost" onclick="openArchive('${c.id}')">🗂 أرشيف السيارة</button>${isExt?`<button class="btn ghost" onclick="editExtCar('${c.id}')">تعديل</button><button class="btn bad" onclick="delExtCar('${c.id}')">حذف</button>`:`<button class="btn ghost" onclick="editCar('${c.id}')">تعديل</button><button class="btn bad" onclick="delCar('${c.id}')">حذف</button>`}</div></div>`;
   return {head,list:()=>`
   <div class="card" style="margin-bottom:14px">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
@@ -579,6 +582,49 @@ function vCarDetail(){
   <div class="cr-act">${m.status==='open'?`<button class="btn sm ok" onclick="finishMaint('${m.id}')">إنهاء الصيانة</button>`:''}<button class="btn sm ghost" onclick="editMaint('${m.id}')">تعديل</button></div></div>`).join(''):'<div class="empty">لا توجد سجلات صيانة لهذه السيارة</div>'}</div>
   <div class="card"><h3>مصروفات مسجلة على السيارة (${ex.length})</h3>${ex.length?ex.map(e=>`<div class="crow"><div class="cr-top"><b>${esc(e.cat)}</b><b class="neg">${money(e.amount)}</b></div><div class="cr-sub">${e.date}${e.note?' · '+esc(e.note):''}</div></div>`).join(''):'<div class="empty">لا توجد مصروفات مسجلة على هذه السيارة</div>'}</div>`};
 }
+const COND=[['new','جديد'],['used','مستعمل']];
+const PAPER=[['contract','بعقد مسجل'],['poa','توكيل']];
+const condLbl=v=>((COND.find(x=>x[0]===v)||[])[1]||'—');
+const paperLbl=v=>((PAPER.find(x=>x[0]===v)||[])[1]||'—');
+function openArchive(id){ui.carId=id;go('cararchive')}
+function vCarArchive(){
+  const c=getCar(ui.carId);
+  const back=`<button class="btn ghost" onclick="openCar('${ui.carId}')">↩ بيانات السيارة</button>`;
+  if(!c)return {head:`<div class="ph"><h2>أرشيف السيارة</h2><div class="tools"><button class="btn ghost" onclick="go('cars')">↩ السيارات</button></div></div>`,list:()=>'<div class="empty">السيارة غير موجودة أو تم حذفها.</div>'};
+  const a=c.arch||{};
+  const row=(l,v)=>v?`<div class="row"><span>${l}</span><b>${v}</b></div>`:'';
+  const paperName=a.paper==='poa'?'صورة التوكيل':'صورة العقد';
+  return {head:`<div class="ph"><h2>أرشيف السيارة</h2><div class="tools">${back}<button class="btn" onclick="editArchive('${c.id}')">${a.date||a.price||a.seller||a.photo?'تعديل الأرشيف':'+ إضافة بيانات الأرشيف'}</button></div></div>`,
+  list:()=>`
+  <div class="card" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+    <div><b style="font-size:16px">${esc(c.brand)} ${esc(c.model)} ${esc(c.year)}</b><div style="color:var(--mut);font-size:13px">${esc(c.plate)||'—'}</div></div>
+    <span class="tag ${c.arch&&(c.arch.date||c.arch.price||c.arch.photo)?'ok':'closed'}">${c.arch&&(c.arch.date||c.arch.price||c.arch.photo)?'أرشيف مسجّل':'لا يوجد أرشيف'}</span>
+  </div>
+  ${(a.date||a.cond||a.price||a.paper||a.seller||a.photo)?`<div class="card" style="margin-bottom:14px"><h3>بيانات الشراء</h3>
+    ${row('تاريخ الشراء',esc(a.date))}
+    ${row('حالة الشراء',esc(condLbl(a.cond)))}
+    ${row('سعر الشراء',a.price?money(a.price):'')}
+    ${row('نوع الورق',esc(paperLbl(a.paper)))}
+    ${row('تم الشراء من',esc(a.seller))}
+    ${a.photo?`<div style="margin-top:12px"><div style="color:var(--mut);font-size:13px;margin-bottom:6px">${paperName}</div><img src="${a.photo}" style="width:100%;max-height:420px;object-fit:contain;border-radius:10px;border:1px solid var(--bd);background:#f8fafc" onclick="zoom(this)"></div>`:''}
+  </div>`:`<div class="card"><div class="empty">لا يوجد أرشيف محفوظ لهذه السيارة بعد.<div style="margin-top:12px"><button class="btn" onclick="editArchive('${c.id}')">+ إضافة بيانات الأرشيف</button></div></div></div>`}`};
+}
+function editArchive(id){
+  const c=getCar(id);if(!c)return;
+  const a=c.arch||{};
+  const isExt=(db.extcars||[]).some(x=>x.id===c.id);
+  modal('أرشيف السيارة — '+esc(c.brand)+' '+esc(c.model),`<div class="fg">
+   ${fld('تاريخ الشراء',`<input type="date" name="date" value="${esc(a.date)}">`)}
+   ${fld('حالة الشراء',`<select name="cond">${opt(COND,a.cond)}</select>`)}
+   ${fld('سعر الشراء',`<input type="number" min="0" step="any" name="price" value="${esc(a.price)}">`)}
+   ${fld('نوع الورق',`<select name="paper">${opt(PAPER,a.paper)}</select>`)}
+   ${fld('اسم المكان / الشخص اللي اشتريت منه',`<input name="seller" placeholder="معرض / شخص" value="${esc(a.seller)}">`,'full')}
+   <div class="full">${picker('photo','صورة العقد أو التوكيل',a.photo)}</div></div>`,
+  {wide:1,onSave:async d=>{
+    if(num(d.price)<0)return alert('سعر الشراء غير صحيح.');
+    c.arch={date:d.date||'',cond:d.cond||'',price:d.price||'',paper:d.paper||'',seller:(d.seller||'').trim(),photo:d.photo||''};
+    await save(isExt?'extcars':'cars');closeModal();render();toast('تم حفظ الأرشيف ✓')}});
+}
 function viewCar(id){
   const c=getCar(id);if(!c)return;
   const s=carStatus(c);
@@ -605,7 +651,7 @@ function vCars(){
     return `<div class="item"><div class="bd"><div style="display:flex;justify-content:space-between;align-items:center"><h4>${esc(c.brand)} ${esc(c.model)} ${esc(c.year)}</h4><span class="tag ${s}">${CS[s]}</span></div>
     ${carCardRows(c)}</div>
     <div class="img">${c.photo?`<img src="${c.photo}" onclick="event.stopPropagation();zoom(this)">`:'🚗'}</div>
-    <div class="ft">${own(c)==='other'&&c.ownerId?`<button class="btn sm ok" onclick="ownerAccount('${c.ownerId}')">💰 حساب المالك</button>`:''}<button class="btn sm" onclick="editContract(null,null,'${c.id}')">تأجير</button><button class="btn sm ghost" onclick="openCar('${c.id}')">عرض التفاصيل</button><button class="btn sm ghost" onclick="editCar('${c.id}')">تعديل</button><button class="btn sm bad" onclick="delCar('${c.id}')">حذف</button></div></div>`}).join('')}</div>`}};
+    <div class="ft">${own(c)==='other'&&c.ownerId?`<button class="btn sm ok" onclick="ownerAccount('${c.ownerId}')">💰 حساب المالك</button>`:''}<button class="btn sm" onclick="editContract(null,null,'${c.id}')">تأجير</button><button class="btn sm ghost" onclick="openCar('${c.id}')">عرض التفاصيل</button><button class="btn sm ghost" onclick="openArchive('${c.id}')">🗂 الأرشيف</button><button class="btn sm ghost" onclick="editCar('${c.id}')">تعديل</button><button class="btn sm bad" onclick="delCar('${c.id}')">حذف</button></div></div>`}).join('')}</div>`}};
 }
 function editCar(id){
   const c=id?getCar(id):{own:ui.own};
@@ -1159,7 +1205,7 @@ async function removeDemo(){
   await save();render();toast(kept?`تم الحذف (تم الإبقاء على ${kept} سجل تجريبي مرتبط ببياناتك)`:'تم حذف البيانات التجريبية ✓');
 }
 
-const VIEWS={dash:vDash,clients:vClients,cars:vCars,cardetail:vCarDetail,extcars:vExtCars,contracts:vContracts,maint:vMaint,finance:vFinance,settings:vSettings};
+const VIEWS={dash:vDash,clients:vClients,cars:vCars,cardetail:vCarDetail,cararchive:vCarArchive,extcars:vExtCars,contracts:vContracts,maint:vMaint,finance:vFinance,settings:vSettings};
 
 function showGate(){
   return new Promise(res=>{
