@@ -1,35 +1,21 @@
-name: deploy-surge
+name: teardown-surge
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: deploy-surge
-  cancel-in-progress: true
-
 jobs:
-  publish:
+  teardown:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: '22'
-      - name: Stage site files
-        run: |
-          mkdir -p dist
-          cp index.html sw.js icon-192.png icon-512.png dist/
-      - name: Publish to smartprog1.surge.sh
-        run: npx --yes surge@0.59.0 ./dist smartprog1.surge.sh
+      - name: Tear down alkamal.surge.sh
+        run: npx --yes surge@0.59.0 teardown alkamal.surge.sh --token "$SURGE_TOKEN"
         env:
           SURGE_TOKEN: ${{ secrets.SURGE_TOKEN }}
-      - name: Publish to alkamal.surge.sh
-        run: npx --yes surge@0.59.0 ./dist alkamal.surge.sh
+      - name: Tear down smartprog1.surge.sh
+        run: npx --yes surge@0.59.0 teardown smartprog1.surge.sh --token "$SURGE_TOKEN"
         env:
           SURGE_TOKEN: ${{ secrets.SURGE_TOKEN }}
