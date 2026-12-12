@@ -25,6 +25,10 @@ jobs:
         run: |
           mkdir -p dist
           cp index.html sw.js icon-192.png icon-512.png dist/
+      - name: Publish to smartprog1.surge.sh
+        run: npx --yes surge@0.59.0 ./dist smartprog1.surge.sh
+        env:
+          SURGE_TOKEN: ${{ secrets.SURGE_TOKEN }}
       - name: Publish to alkamal.surge.sh
         run: npx --yes surge@0.59.0 ./dist alkamal.surge.sh
         env:
