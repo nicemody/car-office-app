@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Cache-Control" content="no-cache, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta name="build" content="20261211c">
+<meta http-equiv="Cache-Control" content="no-cache, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta name="build" content="20261212a">
 <script>try{fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/name="build" content="([^"]+)"/),c=document.querySelector('meta[name=build]');if(m&&c&&m[1]!==c.content&&!/[?&]v=/.test(location.search))location.replace(location.pathname+"?v="+m[1])}).catch(function(){})}catch(e){}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>برنامج إدارة مكتب تأجير السيارات</title>
@@ -42,8 +42,8 @@ input:focus,select:focus,textarea:focus{outline:2px solid #bfdbfe;border-color:v
 .two{grid-template-columns:1.4fr 1fr}
 .cards{grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}
 .item{background:var(--card);border:1px solid var(--bd);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
-.item .img{height:150px;background:#e2e8f0;display:grid;place-items:center;font-size:44px;color:#94a3b8;cursor:zoom-in}
-.item .img img{width:100%;height:100%;object-fit:cover}
+.item .img{flex:none;min-height:70px;overflow:hidden;background:#e2e8f0;display:grid;place-items:center;font-size:44px;color:#94a3b8;cursor:zoom-in}
+.item .img img{width:100%;height:auto;max-height:340px;object-fit:contain;display:block}
 .item .bd{padding:12px 14px;flex:1;display:flex;flex-direction:column;gap:5px}
 .item .bd h4{font-size:16px}
 .item .row{color:var(--mut);font-size:13px;display:flex;justify-content:space-between;gap:8px}
@@ -427,8 +427,9 @@ function vCars(){
    const t=todayISO();
    return bar+`<div class="grid cards">${l.map(c=>{const s=carStatus(c);
     const exp=[['insuranceExpiry','التأمين'],['licenseExpiry','الرخصة']].filter(([k])=>c[k]&&c[k]<=addDays(t,30)).map(([k,l])=>`<div class="row" style="color:var(--bad)"><span>⚠ ${l}</span><b style="color:var(--bad)">${c[k]}</b></div>`).join('');
-    return `<div class="item"><div class="img">${c.photo?`<img src="${c.photo}" onclick="event.stopPropagation();zoom(this)">`:'🚗'}</div><div class="bd"><div style="display:flex;justify-content:space-between;align-items:center"><h4>${esc(c.brand)} ${esc(c.model)} ${esc(c.year)}</h4><span class="tag ${s}">${CS[s]}</span></div>
+    return `<div class="item"><div class="bd"><div style="display:flex;justify-content:space-between;align-items:center"><h4>${esc(c.brand)} ${esc(c.model)} ${esc(c.year)}</h4><span class="tag ${s}">${CS[s]}</span></div>
     <div class="row"><span>رقم اللوحة</span><b>${esc(c.plate)}</b></div><div class="row"><span>اللون / ناقل الحركة</span><b>${esc(c.color)||'-'} / ${esc(c.gear)||'-'}</b></div>${own(c)==='other'?`<div class="row"><span>المالك</span><b>${c.ownerId&&getOwner(c.ownerId)?`<a href="#" onclick="event.preventDefault();ownerAccount('${c.ownerId}')" style="color:var(--pri)">${esc(getOwner(c.ownerId).name)}</a>`:'<span style="color:var(--bad)">غير محدد</span>'}</b></div>`:''}<div class="row"><span>العداد</span><b>${Number(c.km||0).toLocaleString('en-US')} كم</b></div>${exp}</div>
+    <div class="img">${c.photo?`<img src="${c.photo}" onclick="event.stopPropagation();zoom(this)">`:'🚗'}</div>
     <div class="ft">${own(c)==='other'&&c.ownerId?`<button class="btn sm ok" onclick="ownerAccount('${c.ownerId}')">💰 حساب المالك</button>`:''}<button class="btn sm" onclick="editContract(null,null,'${c.id}')">تأجير</button><button class="btn sm ghost" onclick="carHistory('${c.id}')">السجل</button><button class="btn sm ghost" onclick="editCar('${c.id}')">تعديل</button><button class="btn sm bad" onclick="delCar('${c.id}')">حذف</button></div></div>`}).join('')}</div>`}};
 }
 function editCar(id){
@@ -499,8 +500,9 @@ function vExtCars(){
   list:()=>{const l=db.extcars.filter(c=>match([c.brand,c.model,c.plate,c.color,c.owner,c.ownerPhone,c.desc].join(' '))&&(!ui.fs||(c.status||'avail')===ui.fs));
    if(!l.length)return '<div class="empty">لا توجد سيارات خارجية</div>';
    return `<div class="grid cards">${l.map(c=>{const st=c.status||'avail',tg={avail:'free',rented:'rented',unavail:'maint'}[st];
-    return `<div class="item"><div class="img">${c.photo?`<img src="${c.photo}" onclick="event.stopPropagation();zoom(this)">`:'🚙'}</div><div class="bd"><div style="display:flex;justify-content:space-between;align-items:center"><h4>${esc(c.brand)} ${esc(c.model)} ${esc(c.year)}</h4><span class="tag ${tg}">${(EXS.find(x=>x[0]===st)||[])[1]}</span></div>
+    return `<div class="item"><div class="bd"><div style="display:flex;justify-content:space-between;align-items:center"><h4>${esc(c.brand)} ${esc(c.model)} ${esc(c.year)}</h4><span class="tag ${tg}">${(EXS.find(x=>x[0]===st)||[])[1]}</span></div>
     <div class="row"><span>المالك</span><b>${esc(c.owner)||'-'}</b></div><div class="row"><span>هاتف المالك</span><b dir="ltr">${esc(c.ownerPhone)||'-'}</b></div><div class="row"><span>رقم اللوحة</span><b>${esc(c.plate)||'-'}</b></div><div class="row"><span>اللون / ناقل الحركة</span><b>${esc(c.color)||'-'} / ${esc(c.gear)||'-'}</b></div><div class="row"><span>سعر اليوم للعميل</span><b class="pos">${c.rate?money(c.rate):'-'}</b></div><div class="row"><span>سعر اليوم للمالك</span><b>${c.ownerRate?money(c.ownerRate):'-'}</b></div>${c.desc?`<div class="row" style="display:block"><span>الأوصاف</span><div style="white-space:pre-wrap;margin-top:4px">${esc(c.desc)}</div></div>`:''}${c.notes?`<div class="row" style="display:block"><span>ملاحظات</span><div style="white-space:pre-wrap;margin-top:4px">${esc(c.notes)}</div></div>`:''}</div>
+    <div class="img">${c.photo?`<img src="${c.photo}" onclick="event.stopPropagation();zoom(this)">`:'🚙'}</div>
     <div class="ft"><button class="btn sm ghost" onclick="editExtCar('${c.id}')">تعديل</button><button class="btn sm bad" onclick="delExtCar('${c.id}')">حذف</button></div></div>`}).join('')}</div>`}};
 }
 function editExtCar(id){
