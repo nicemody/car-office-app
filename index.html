@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Cache-Control" content="no-cache, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta name="build" content="20261212e">
+<meta http-equiv="Cache-Control" content="no-cache, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta name="build" content="20261212g">
 <script>try{fetch(location.pathname+"?_="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/name="build" content="([^"]+)"/),c=document.querySelector('meta[name=build]');if(m&&c&&m[1]!==c.content&&!/[?&]v=/.test(location.search))location.replace(location.pathname+"?v="+m[1])}).catch(function(){})}catch(e){}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>برنامج إدارة مكتب تأجير السيارات</title>
@@ -111,6 +111,15 @@ td.wrap{white-space:normal}
 .cmini .nm{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .cmini .pl{font-size:11.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .cmini .tag{font-size:11px;padding:1px 8px}
+.crow{border:1px solid var(--bd);border-radius:10px;padding:10px 12px;margin-bottom:8px;display:flex;flex-direction:column;gap:6px;background:#fff}
+.crow:last-child{margin-bottom:0}
+.cr-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.cr-top b{font-size:14px}
+.cr-sub{color:var(--mut);font-size:12.5px;line-height:1.6}
+.cr-money{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mut)}
+.cr-money b{color:var(--tx)}
+.cr-money b.pos{color:var(--ok)}.cr-money b.neg{color:var(--bad)}
+.cr-act{display:flex;gap:6px;flex-wrap:wrap}
 .scgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:9px}
 .sc{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px 8px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;text-align:center}
 .sc:active{transform:scale(.97)}
@@ -348,26 +357,26 @@ function closeModal(fromPop){
 window.addEventListener('popstate',e=>{
   const st=e.state||{};
   if($('#modal').classList.contains('open')){closeModal(true);return}
-  if(st.p&&st.p!==cur)go(st.p,true);
+  if(st.p&&st.p!==cur){if(st.c!==undefined)ui.carId=st.c;go(st.p,true)}
 });
 function zoom(el){const d=document.createElement('div');d.className='lb';d.innerHTML=`<img src="${el.getAttribute('src')}">`;d.onclick=()=>d.remove();document.body.appendChild(d)}
 const opt=(arr,sel)=>arr.map(x=>{const[v,l]=Array.isArray(x)?x:[x,x];return `<option value="${esc(v)}" ${v==sel?'selected':''}>${esc(l)}</option>`}).join('');
 const fld=(label,inner,cls='')=>`<div class="fld ${cls}"><label>${label}</label>${inner}</div>`;
 
 /* ============ التنقل ============ */
-const ui={q:'',fs:'',from:'',to:'',own:'office',v:'grid'};let cur='dash';
+const ui={q:'',fs:'',from:'',to:'',own:'office',v:'grid',carId:''};let cur='dash';
 const NAV=[['dash','🏠','الرئيسية'],['clients','👥','العملاء'],['cars','🚗','السيارات'],['extcars','🚙','سيارات خارجية'],['contracts','📄','العقود'],['maint','🔧','الصيانة'],['finance','💰','الحسابات المالية'],['settings','⚙️','الإعدادات']];
 function drawSide(){
   const s=db.settings;
   $('#side').innerHTML=`<div class="brand">${s.logo?`<img src="${s.logo}">`:'<span class="lg">🚘</span>'}<span>${esc(s.office)}</span></div>`+
-   NAV.map(([k,i,l])=>`<button class="nav ${cur===k?'act':''}" onclick="go('${k}')"><span>${i}</span>${l}</button>`).join('')+
+   NAV.map(([k,i,l])=>`<button class="nav ${(cur===k||(cur==='cardetail'&&k==='cars'))?'act':''}" onclick="go('${k}')"><span>${i}</span>${l}</button>`).join('')+
    `<div class="sp"></div><button class="nav" onclick="exportAll()"><span>⬇️</span>تصدير كل البيانات</button><button class="nav" onclick="$('#importFile').click()"><span>⬆️</span>استيراد بيانات</button>`;
 }
 function go(k,fromPop,filters){
   cur=k;ui.q='';
   if(filters){ui.fs=filters.fs||'';ui.own=filters.own||'office'}else{ui.fs='';ui.own='office'}
   if(k==='finance'&&!ui.from){const t=todayISO();ui.from=t.slice(0,8)+'01';ui.to=t}
-  if(!fromPop){try{ if(k===cur&&history.state&&history.state.p===k)history.replaceState({p:k,m:0},'','#'+k);else history.pushState({p:k,m:0},'','#'+k) }catch(e){}}
+  if(!fromPop){try{ const st={p:k,m:0,c:ui.carId||''}; if(k===cur&&history.state&&history.state.p===k)history.replaceState(st,'','#'+k);else history.pushState(st,'','#'+k) }catch(e){}}
   render();
 }
 function openCars(fs,ownKey){go('cars',false,{fs:fs||'',own:ownKey||'office'})}
@@ -506,13 +515,69 @@ function carCardRows(c){
 /* ============ السيارات ============ */
 function miniCar(c){
   const s=carStatus(c);
-  return `<div class="cmini" onclick="viewCar('${c.id}')"><div class="th">${c.photo?`<img src="${c.photo}" alt="">`:'🚗'}</div>
+  return `<div class="cmini" onclick="openCar('${c.id}')"><div class="th">${c.photo?`<img src="${c.photo}" alt="">`:'🚗'}</div>
   <div class="in"><div class="nm">${esc(c.brand)} ${esc(c.model)}</div><div class="pl">${esc(c.plate)||'—'}${c.year?' • '+esc(c.year):''}</div><span class="tag ${s}">${CS[s]}</span></div></div>`;
 }
 function miniExt(c){
   const st=c.status||'avail',tg={avail:'free',rented:'rented',unavail:'maint'}[st];
-  return `<div class="cmini" onclick="viewExtCar('${c.id}')"><div class="th">${c.photo?`<img src="${c.photo}" alt="">`:'🚙'}</div>
+  return `<div class="cmini" onclick="openCar('${c.id}')"><div class="th">${c.photo?`<img src="${c.photo}" alt="">`:'🚙'}</div>
   <div class="in"><div class="nm">${esc(c.brand)} ${esc(c.model)}</div><div class="pl">${esc(c.plate)||'—'}${c.year?' • '+esc(c.year):''}</div><span class="tag ${tg}">${(EXS.find(x=>x[0]===st)||[])[1]}</span></div></div>`;
+}
+function openCar(id){ui.carId=id;go('cardetail')}
+function extRows(c){
+  const row=(l,v)=>v?`<div class="row"><span>${l}</span><b>${v}</b></div>`:'';
+  return row('المالك',esc(c.owner))+row('هاتف المالك',`<span dir="ltr">${esc(c.ownerPhone)}</span>`)+row('رقم اللوحة',esc(c.plate))+row('اللون / ناقل الحركة',[esc(c.color),esc(c.gear)].filter(x=>x&&x!=='-').join(' / '))+row('نوع الوقود',esc(c.fuelType))+row('عدد المقاعد',esc(c.seats))+row('سعر اليوم للعميل',c.rate?money(c.rate):'')+row('سعر اليوم للمالك',c.ownerRate?money(c.ownerRate):'')+(c.desc?`<div class="row" style="display:block"><span>الأوصاف</span><div style="white-space:pre-wrap;margin-top:4px">${esc(c.desc)}</div></div>`:'')+(c.notes?`<div class="row" style="display:block"><span>ملاحظات</span><div style="white-space:pre-wrap;margin-top:4px">${esc(c.notes)}</div></div>`:'');
+}
+function vCarDetail(){
+  const c=getCar(ui.carId);
+  const back=`<button class="btn ghost" onclick="go('cars')">↩ رجوع للسيارات</button>`;
+  if(!c)return {head:`<div class="ph"><h2>عرض تفاصيل السيارة</h2><div class="tools">${back}</div></div>`,list:()=>'<div class="empty">السيارة غير موجودة أو تم حذفها.</div>'};
+  const isExt=(db.extcars||[]).some(x=>x.id===c.id);
+  const s=carStatus(c),tag=isExt?({avail:'free',rented:'rented',unavail:'maint'}[c.status||'avail']):s;
+  const lbl=isExt?(EXS.find(x=>x[0]===(c.status||'avail'))||[])[1]:CS[s];
+  const cs=db.contracts.filter(x=>x.carId===c.id).sort((a,b)=>(b.no||0)-(a.no||0));
+  const ms=db.maint.filter(x=>x.carId===c.id).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+  const ex=db.expenses.filter(e=>e.carId===c.id).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+  const tot=cs.reduce((t,x)=>t+cTotal(x),0),inc=cs.reduce((t,x)=>t+cPaid(x),0),due=cs.reduce((t,x)=>t+Math.max(0,cRem(x)),0);
+  const mc=ms.reduce((t,m)=>t+num(m.cost),0),exs=ex.reduce((t,e)=>t+num(e.amount),0),net=inc-mc-exs;
+  const pays=[];cs.forEach(x=>(x.payments||[]).forEach(p=>pays.push({...p,no:x.no,client:clientName(x.clientId)})));
+  pays.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+  const owner=c.ownerId?getOwner(c.ownerId):null;
+  const share=owner&&omode(owner)==='pct'?tot*num(owner.pct)/100:0;
+  const head=`<div class="ph"><h2>عرض تفاصيل السيارة</h2><div class="tools">${back}<button class="btn" onclick="editContract(null,null,'${c.id}')">+ عقد جديد</button>${isExt?`<button class="btn ghost" onclick="editExtCar('${c.id}')">تعديل</button><button class="btn bad" onclick="delExtCar('${c.id}')">حذف</button>`:`<button class="btn ghost" onclick="editCar('${c.id}')">تعديل</button><button class="btn bad" onclick="delCar('${c.id}')">حذف</button>`}</div></div>`;
+  return {head,list:()=>`
+  <div class="card" style="margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
+      <div><h3 style="margin:0 0 4px;font-size:18px">${esc(c.brand)} ${esc(c.model)} ${esc(c.year)}</h3><div style="color:var(--mut);font-size:13px">${esc(c.plate)||'—'}</div></div>
+      <span class="tag ${tag}">${lbl}</span>
+    </div>
+    ${c.photo?`<div style="margin:12px 0"><img src="${c.photo}" style="width:100%;max-height:300px;object-fit:contain;border-radius:10px;background:#f1f5f9" onclick="zoom(this)"></div>`:''}
+    ${isExt?extRows(c):carCardRows(c)}
+  </div>
+  <div class="card" style="margin-bottom:14px"><h3>الحسابات</h3>
+    <div class="calc" style="margin-bottom:4px">
+      <div><small>إجمالي العقود</small><b>${money(tot)}</b></div>
+      <div><small>المحصّل</small><b class="pos">${money(inc)}</b></div>
+      <div><small>متبقي على العملاء</small><b class="${due>0?'neg':''}">${money(due)}</b></div>
+      <div><small>تكلفة الصيانة</small><b class="neg">${money(mc)}</b></div>
+      <div><small>مصروفات أخرى</small><b class="neg">${money(exs)}</b></div>
+      <div><small>صافي الربح</small><b class="${net>=0?'pos':'neg'}">${money(net)}</b></div>
+    </div>
+    ${owner?`<div style="border-top:1px solid var(--bd);margin-top:12px;padding-top:12px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b>المالك: ${esc(owner.name)}</b><button class="btn sm ok" onclick="ownerAccount('${owner.id}')">فتح حساب المالك</button></div><div class="calc" style="margin-top:10px"><div><small>طريقة الحساب</small><b style="font-size:13px">${esc(modeLbl(owner))}</b></div>${share?`<div><small>نصيبه من إيراد هذه السيارة</small><b>${money(share)}</b></div>`:''}</div></div>`:''}
+  </div>
+  <div class="card" style="margin-bottom:14px"><h3>العقود (${cs.length})</h3>${cs.length?cs.map(x=>`<div class="crow"><div class="cr-top"><b>#${x.no} · ${esc(clientName(x.clientId))}</b>${contractTag(x)}</div>
+  <div class="cr-sub">${x.start} ← ${x.end} · ${cDays(x)} يوم · ${money(num(x.rate))} لليوم</div>
+  <div class="cr-money"><span>الإجمالي <b>${money(cTotal(x))}</b></span><span>المدفوع <b class="pos">${money(cPaid(x))}</b></span><span>المتبقي <b class="${cRem(x)>0?'neg':''}">${money(cRem(x))}</b></span></div>
+  <div class="cr-act"><button class="btn sm" onclick="addPayment('${x.id}')">+ دفعة</button><button class="btn sm ghost" onclick="editContract('${x.id}')">فتح العقد</button></div></div>`).join(''):'<div class="empty">لا توجد عقود لهذه السيارة</div>'}</div>
+  <div class="card" style="margin-bottom:14px"><h3>الدفعات (${pays.length})</h3>${pays.length?pays.map(p=>`<div class="crow"><div class="cr-top"><b class="pos">${money(p.amount)}</b><span class="cr-sub">${p.date}</span></div>
+  <div class="cr-sub">عقد #${p.no} · ${esc(p.client)}${p.method?' · '+esc(p.method):''}${p.note?' · '+esc(p.note):''}</div></div>`).join(''):'<div class="empty">لا توجد دفعات مسجلة</div>'}</div>
+  <div class="card" style="margin-bottom:14px"><h3>الصيانة (${ms.length})</h3>${ms.length?ms.map(m=>`<div class="crow"><div class="cr-top"><b>${esc(m.type)}</b>${m.status==='open'?'<span class="tag maint">جارية</span>':'<span class="tag ok">منتهية</span>'}</div>
+  <div class="cr-sub">${m.date}${m.endDate?' ← '+m.endDate:(m.expected?' · متوقع '+m.expected:'')}${m.workshop?' · '+esc(m.workshop):''}${m.km?' · العداد '+kmFmt(m.km)+' كم':''}</div>
+  ${num(m.nextKm)>0?`<div class="cr-sub">التغيير القادم عند ${kmFmt(m.nextKm)} كم</div>`:''}
+  <div class="cr-money"><span>التكلفة <b class="neg">${money(m.cost)}</b></span></div>
+  ${m.details?`<div class="cr-sub">${esc(m.details)}</div>`:''}
+  <div class="cr-act">${m.status==='open'?`<button class="btn sm ok" onclick="finishMaint('${m.id}')">إنهاء الصيانة</button>`:''}<button class="btn sm ghost" onclick="editMaint('${m.id}')">تعديل</button></div></div>`).join(''):'<div class="empty">لا توجد سجلات صيانة لهذه السيارة</div>'}</div>
+  <div class="card"><h3>مصروفات مسجلة على السيارة (${ex.length})</h3>${ex.length?ex.map(e=>`<div class="crow"><div class="cr-top"><b>${esc(e.cat)}</b><b class="neg">${money(e.amount)}</b></div><div class="cr-sub">${e.date}${e.note?' · '+esc(e.note):''}</div></div>`).join(''):'<div class="empty">لا توجد مصروفات مسجلة على هذه السيارة</div>'}</div>`};
 }
 function viewCar(id){
   const c=getCar(id);if(!c)return;
@@ -540,7 +605,7 @@ function vCars(){
     return `<div class="item"><div class="bd"><div style="display:flex;justify-content:space-between;align-items:center"><h4>${esc(c.brand)} ${esc(c.model)} ${esc(c.year)}</h4><span class="tag ${s}">${CS[s]}</span></div>
     ${carCardRows(c)}</div>
     <div class="img">${c.photo?`<img src="${c.photo}" onclick="event.stopPropagation();zoom(this)">`:'🚗'}</div>
-    <div class="ft">${own(c)==='other'&&c.ownerId?`<button class="btn sm ok" onclick="ownerAccount('${c.ownerId}')">💰 حساب المالك</button>`:''}<button class="btn sm" onclick="editContract(null,null,'${c.id}')">تأجير</button><button class="btn sm ghost" onclick="carHistory('${c.id}')">السجل</button><button class="btn sm ghost" onclick="editCar('${c.id}')">تعديل</button><button class="btn sm bad" onclick="delCar('${c.id}')">حذف</button></div></div>`}).join('')}</div>`}};
+    <div class="ft">${own(c)==='other'&&c.ownerId?`<button class="btn sm ok" onclick="ownerAccount('${c.ownerId}')">💰 حساب المالك</button>`:''}<button class="btn sm" onclick="editContract(null,null,'${c.id}')">تأجير</button><button class="btn sm ghost" onclick="openCar('${c.id}')">عرض التفاصيل</button><button class="btn sm ghost" onclick="editCar('${c.id}')">تعديل</button><button class="btn sm bad" onclick="delCar('${c.id}')">حذف</button></div></div>`}).join('')}</div>`}};
 }
 function editCar(id){
   const c=id?getCar(id):{own:ui.own};
@@ -1094,7 +1159,7 @@ async function removeDemo(){
   await save();render();toast(kept?`تم الحذف (تم الإبقاء على ${kept} سجل تجريبي مرتبط ببياناتك)`:'تم حذف البيانات التجريبية ✓');
 }
 
-const VIEWS={dash:vDash,clients:vClients,cars:vCars,extcars:vExtCars,contracts:vContracts,maint:vMaint,finance:vFinance,settings:vSettings};
+const VIEWS={dash:vDash,clients:vClients,cars:vCars,cardetail:vCarDetail,extcars:vExtCars,contracts:vContracts,maint:vMaint,finance:vFinance,settings:vSettings};
 
 function showGate(){
   return new Promise(res=>{
