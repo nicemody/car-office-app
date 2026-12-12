@@ -1,0 +1,31 @@
+name: deploy-surge
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-surge
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Stage site files
+        run: |
+          mkdir -p dist
+          cp index.html sw.js icon-192.png icon-512.png dist/
+      - name: Publish to alkamal.surge.sh
+        run: npx --yes surge@0.59.0 ./dist alkamal.surge.sh
+        env:
+          SURGE_TOKEN: ${{ secrets.SURGE_TOKEN }}
